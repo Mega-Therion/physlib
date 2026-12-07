@@ -40,8 +40,11 @@ derivatives on phase space.
 - `poissonBracket_add_left`, `poissonBracket_add_right`, `poissonBracket_const_mul_left`,
   `poissonBracket_const_mul_right` : the bracket is bilinear, that is additive and homogeneous in
   each argument.
+- `poissonBracket_const_left`, `poissonBracket_const_right` : the bracket with a constant
+  observable vanishes in either argument.
 - `poissonBracket_mul_left`, `poissonBracket_mul_right` : the bracket satisfies the Leibniz rule
   in each argument.
+- `poissonBracket_jacobi_affineObservable` : the Jacobi identity for affine observables.
 - `deriv_comp_eq_inner_gradient_add` : the time derivative of a phase-space function composed with
   a trajectory is the sum of its gradients paired with the trajectory's velocities.
 - `deriv_comp_eq_poissonBracket` : along a solution of Hamilton's equations, the time derivative of
@@ -59,6 +62,7 @@ derivatives on phase space.
   - E.1. The chain rule for a phase-space function along a trajectory
   - E.2. Time evolution as the Poisson bracket with the Hamiltonian
 - F. Canonical coordinate relations
+- G. Affine observables
 
 ## iv. References
 
@@ -167,6 +171,18 @@ lemma poissonBracket_const_mul_right (c : ℝ) (f g : X → X → ℝ) (p q : X)
   rw [poissonBracket_antisymm f, poissonBracket_const_mul_left c g f p q hgp hgq,
     poissonBracket_antisymm g f]
   ring
+
+/-- The Poisson bracket of a constant observable in the first argument vanishes. -/
+@[simp]
+lemma poissonBracket_const_left (c : ℝ) (g : X → X → ℝ) (p q : X) :
+    poissonBracket (fun _ _ => c) g p q = 0 := by
+  simp [poissonBracket]
+
+/-- The Poisson bracket of a constant observable in the second argument vanishes. -/
+@[simp]
+lemma poissonBracket_const_right (c : ℝ) (f : X → X → ℝ) (p q : X) :
+    poissonBracket f (fun _ _ => c) p q = 0 := by
+  simp [poissonBracket]
 
 /-!
 
@@ -317,5 +333,84 @@ lemma poissonBracket_momentum_momentum {ι : Type*} [Fintype ι] (i j : ι)
     (p q : EuclideanSpace ℝ ι) :
     poissonBracket (fun p _ => p i) (fun p _ => p j) p q = 0 := by
   simp [poissonBracket, gradient_fun_const]
+
+/-!
+
+## G. Affine observables
+
+An affine observable is linear in momentum and position up to an additive constant. Its partial
+gradients are constant, so brackets of affine observables are constant and all doubly nested
+brackets between them vanish. In particular, the Jacobi identity holds for affine observables
+without any second-order calculus.
+
+-/
+
+/-- An affine phase-space observable, represented by its constant momentum and position
+gradients and its additive constant. -/
+structure AffineObservable (X : Type*) [NormedAddCommGroup X] [InnerProductSpace ℝ X] where
+  /-- The constant momentum gradient of an affine observable. -/
+  momentumGradient : X
+  /-- The constant position gradient of an affine observable. -/
+  positionGradient : X
+  /-- The additive constant of an affine observable. -/
+  constant : ℝ
+
+namespace AffineObservable
+
+/-- The phase-space function represented by an affine observable. -/
+noncomputable def toFun (f : AffineObservable X) : X → X → ℝ :=
+  fun p q => (⟪f.momentumGradient, p⟫_ℝ + ⟪f.positionGradient, q⟫_ℝ) + f.constant
+
+/-- The momentum gradient of an affine observable is its momentum-gradient coefficient. -/
+lemma hasGradientAt_momentum (f : AffineObservable X) (p q : X) :
+    HasGradientAt (fun p' => f.toFun p' q) f.momentumGradient p := by
+  rw [hasGradientAt_iff_hasFDerivAt]
+  exact (((toDual ℝ X f.momentumGradient).hasFDerivAt.add_const
+    ⟪f.positionGradient, q⟫_ℝ).add_const f.constant)
+
+/-- The position gradient of an affine observable is its position-gradient coefficient. -/
+lemma hasGradientAt_position (f : AffineObservable X) (p q : X) :
+    HasGradientAt (fun q' => f.toFun p q') f.positionGradient q := by
+  rw [hasGradientAt_iff_hasFDerivAt]
+  exact (((toDual ℝ X f.positionGradient).hasFDerivAt.const_add
+    ⟪f.momentumGradient, p⟫_ℝ).add_const f.constant)
+
+/-- The constant value of the Poisson bracket of two affine observables. -/
+noncomputable def bracketConst (f g : AffineObservable X) : ℝ :=
+  ⟪f.positionGradient, g.momentumGradient⟫_ℝ -
+    ⟪f.momentumGradient, g.positionGradient⟫_ℝ
+
+/-- The Poisson bracket of two affine observables is the constant pairing of their momentum and
+position gradients. -/
+lemma poissonBracket_affineObservable (f g : AffineObservable X) (p q : X) :
+    poissonBracket f.toFun g.toFun p q = f.bracketConst g := by
+  exact poissonBracket_eq_of_hasGradientAt
+    (f.hasGradientAt_momentum p q) (f.hasGradientAt_position p q)
+    (g.hasGradientAt_momentum p q) (g.hasGradientAt_position p q)
+
+end AffineObservable
+
+/-- The Jacobi identity for affine observables. Since brackets of affine observables are
+constant, every doubly nested bracket in the cyclic sum vanishes. -/
+lemma poissonBracket_jacobi_affineObservable (f g h : AffineObservable X) (p q : X) :
+    poissonBracket f.toFun (fun p' q' => poissonBracket g.toFun h.toFun p' q') p q +
+      poissonBracket g.toFun (fun p' q' => poissonBracket h.toFun f.toFun p' q') p q +
+      poissonBracket h.toFun (fun p' q' => poissonBracket f.toFun g.toFun p' q') p q = 0 := by
+  have hgh : (fun p' q' => poissonBracket g.toFun h.toFun p' q') =
+      fun _ _ => g.bracketConst h := by
+    funext p' q'
+    exact AffineObservable.poissonBracket_affineObservable g h p' q'
+  have hhf : (fun p' q' => poissonBracket h.toFun f.toFun p' q') =
+      fun _ _ => h.bracketConst f := by
+    funext p' q'
+    exact AffineObservable.poissonBracket_affineObservable h f p' q'
+  have hfg : (fun p' q' => poissonBracket f.toFun g.toFun p' q') =
+      fun _ _ => f.bracketConst g := by
+    funext p' q'
+    exact AffineObservable.poissonBracket_affineObservable f g p' q'
+  rw [hgh, poissonBracket_const_right (g.bracketConst h) f.toFun p q,
+    hhf, poissonBracket_const_right (h.bracketConst f) g.toFun p q,
+    hfg, poissonBracket_const_right (f.bracketConst g) h.toFun p q]
+  ring
 
 end ClassicalMechanics
