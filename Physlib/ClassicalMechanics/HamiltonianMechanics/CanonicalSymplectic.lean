@@ -56,7 +56,10 @@ equivalence this recovers simultaneous rotation.
 The linear Sp layer is closed under composition and under right inverses: if `L` is Sp and
 `L ∘ M = id`, then `M` is Sp. Consequently each generator has an Sp inverse — phase
 rotation has order 4, scaling at `c` inverts by scaling at `c⁻¹`, the shear by `-B`, and
-the cotangent lift of `A` by the cotangent lift of `A.symm`.
+the cotangent lift of `A` by the cotangent lift of `A.symm`. These inverses package as
+`ContinuousLinearEquiv`s (`phaseRotationCLE`, `scalingCLE`, `linearShearCLE`,
+`cotangentLiftCLE`) whose underlying maps are Sp, so the generator family lives in the
+linear symplectic group in coordinates.
 
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
@@ -87,6 +90,7 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
   `preservesPoissonBracket_cotangentLift` : Sp point transformations
 - `isLinearSymplectic_of_right_inverse` : Sp closed under right inverses
 - generator inverses: phase rotation order 4, scaling `c⁻¹`, cotangent lift of `A.symm`
+- `phaseRotationCLE`, `scalingCLE`, `linearShearCLE`, `cotangentLiftCLE` : Sp as CLEs
 
 ## iii. Table of contents
 
@@ -101,6 +105,7 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - I. ContDiff Poisson pullback of the linear shear
 - J. Cotangent lifts of configuration equivalences
 - K. Sp inverses for the linear generator family
+- L. Linear Sp generators as continuous linear equivalences
 
 ## iv. References
 
@@ -1091,5 +1096,127 @@ lemma cotangentLiftCLM_symm_comp (A : X ≃L[ℝ] X) (v : X × X) :
 lemma isLinearSymplectic_cotangentLift_symm (A : X ≃L[ℝ] X) :
     IsLinearSymplectic (X := X) (cotangentLiftCLM A.symm) :=
   isLinearSymplectic_cotangentLift A.symm
+
+/-!
+
+## L. Linear Sp generators as continuous linear equivalences
+
+-/
+
+/-- Inverse phase rotation `(p, q) ↦ (q, −p)` as a continuous linear map (`R³`). -/
+noncomputable def phaseRotationInvCLM : (X × X) →L[ℝ] (X × X) :=
+  ContinuousLinearMap.prod
+    (ContinuousLinearMap.snd ℝ X X)
+    (-ContinuousLinearMap.fst ℝ X X)
+
+@[simp] lemma phaseRotationInvCLM_apply (v : X × X) :
+    phaseRotationInvCLM v = (v.2, -v.1) :=
+  rfl
+
+lemma phaseRotationInvCLM_eq_R3 (v : X × X) :
+    phaseRotationInvCLM v = phaseRotationCLM (phaseRotationCLM (phaseRotationCLM v)) := by
+  simp [phaseRotationCLM_apply, phaseRotationInvCLM_apply, phaseRotation]
+
+lemma phaseRotationCLM_leftInverse :
+    Function.LeftInverse (phaseRotationInvCLM (X := X)) phaseRotationCLM := by
+  intro v
+  simp [phaseRotationCLM_apply, phaseRotationInvCLM_apply, phaseRotation]
+
+lemma phaseRotationCLM_rightInverse :
+    Function.RightInverse (phaseRotationInvCLM (X := X)) phaseRotationCLM := by
+  intro v
+  simp [phaseRotationCLM_apply, phaseRotationInvCLM_apply, phaseRotation]
+
+/-- Phase rotation as a continuous linear equivalence (`R⁴ = id`). -/
+noncomputable def phaseRotationCLE : (X × X) ≃L[ℝ] (X × X) :=
+  ContinuousLinearEquiv.equivOfInverse
+    phaseRotationCLM phaseRotationInvCLM
+    phaseRotationCLM_leftInverse phaseRotationCLM_rightInverse
+
+@[simp] lemma phaseRotationCLE_apply (v : X × X) :
+    (phaseRotationCLE (X := X)) v = phaseRotation v :=
+  rfl
+
+@[simp] lemma phaseRotationCLE_symm_apply (v : X × X) :
+    (phaseRotationCLE (X := X)).symm v = (v.2, -v.1) :=
+  rfl
+
+lemma isLinearSymplectic_phaseRotationCLE :
+    IsLinearSymplectic (X := X) (phaseRotationCLE (X := X)).toContinuousLinearMap :=
+  isLinearSymplectic_phaseRotation
+
+lemma isLinearSymplectic_phaseRotationCLE_symm :
+    IsLinearSymplectic (X := X) (phaseRotationCLE (X := X)).symm.toContinuousLinearMap := by
+  -- Direct: ω((q,−p),(q',−p')) = ⟨q,−p'⟩ − ⟨q',−p⟩ = ⟨p,q'⟩ − ⟨p',q⟩ = ω((p,q),(p',q'))
+  intro v w
+  change canonicalSymplectic (phaseRotationInvCLM v) (phaseRotationInvCLM w) =
+    canonicalSymplectic v w
+  simp only [phaseRotationInvCLM_apply, canonicalSymplectic, inner_neg_right]
+  rw [real_inner_comm v.2 w.1, real_inner_comm w.2 v.1]
+  ring
+
+/-- Scaling `(p, q) ↦ (c • p, c⁻¹ • q)` as a continuous linear equivalence (`c ≠ 0`). -/
+noncomputable def scalingCLE (c : ℝ) (hc : c ≠ 0) : (X × X) ≃L[ℝ] (X × X) :=
+  ContinuousLinearEquiv.equivOfInverse
+    (scalingCLM c hc) (scalingCLM c⁻¹ (inv_ne_zero hc))
+    (fun v => scalingCLM_comp_inv c hc v) (fun v => scalingCLM_inv_comp c hc v)
+
+@[simp] lemma scalingCLE_apply (c : ℝ) (hc : c ≠ 0) (v : X × X) :
+    scalingCLE c hc v = (c • v.1, c⁻¹ • v.2) :=
+  rfl
+
+lemma isLinearSymplectic_scalingCLE (c : ℝ) (hc : c ≠ 0) :
+    IsLinearSymplectic (X := X) (scalingCLE c hc).toContinuousLinearMap :=
+  isLinearSymplectic_scaling c hc
+
+lemma isLinearSymplectic_scalingCLE_symm (c : ℝ) (hc : c ≠ 0) :
+    IsLinearSymplectic (X := X) (scalingCLE c hc).symm.toContinuousLinearMap :=
+  isLinearSymplectic_scaling_inv c hc
+
+/-- Linear shear `(p, q) ↦ (p − B q, q)` as a continuous linear equivalence. -/
+noncomputable def linearShearCLE (B : X →L[ℝ] X) : (X × X) ≃L[ℝ] (X × X) :=
+  ContinuousLinearEquiv.equivOfInverse
+    (linearShearCLM B) (linearShearCLM (-B))
+    (fun v => linearShearCLM_comp_neg B v) (fun v => linearShearCLM_neg_comp B v)
+
+@[simp] lemma linearShearCLE_apply (B : X →L[ℝ] X) (v : X × X) :
+    linearShearCLE B v = (v.1 - B v.2, v.2) := by
+  simp [linearShearCLE, ContinuousLinearEquiv.equivOfInverse_apply, linearShearCLM_apply]
+
+lemma isLinearSymplectic_linearShearCLE (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) :
+    IsLinearSymplectic (X := X) (linearShearCLE B).toContinuousLinearMap :=
+  isLinearSymplectic_linearShear B hB
+
+lemma isLinearSymplectic_linearShearCLE_symm (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) :
+    IsLinearSymplectic (X := X) (linearShearCLE B).symm.toContinuousLinearMap :=
+  isLinearSymplectic_linearShear_neg B hB
+
+/-- Cotangent lift of `A` as a continuous linear equivalence. -/
+noncomputable def cotangentLiftCLE (A : X ≃L[ℝ] X) : (X × X) ≃L[ℝ] (X × X) :=
+  ContinuousLinearEquiv.equivOfInverse
+    (cotangentLiftCLM A) (cotangentLiftCLM A.symm)
+    (fun v => cotangentLiftCLM_comp_symm A v) (fun v => cotangentLiftCLM_symm_comp A v)
+
+@[simp] lemma cotangentLiftCLE_apply (A : X ≃L[ℝ] X) (v : X × X) :
+    cotangentLiftCLE A v = ((A.symm : X →L[ℝ] X).adjoint v.1, A v.2) :=
+  rfl
+
+lemma isLinearSymplectic_cotangentLiftCLE (A : X ≃L[ℝ] X) :
+    IsLinearSymplectic (X := X) (cotangentLiftCLE A).toContinuousLinearMap :=
+  isLinearSymplectic_cotangentLift A
+
+lemma isLinearSymplectic_cotangentLiftCLE_symm (A : X ≃L[ℝ] X) :
+    IsLinearSymplectic (X := X) (cotangentLiftCLE A).symm.toContinuousLinearMap :=
+  isLinearSymplectic_cotangentLift_symm A
+
+/-- Composition of Sp continuous linear equivalences remains Sp on the underlying map. -/
+lemma isLinearSymplectic_CLE_comp (e₁ e₂ : (X × X) ≃L[ℝ] (X × X))
+    (h₁ : IsLinearSymplectic e₁.toContinuousLinearMap)
+    (h₂ : IsLinearSymplectic e₂.toContinuousLinearMap) :
+    IsLinearSymplectic (e₁.trans e₂).toContinuousLinearMap := by
+  change IsLinearSymplectic (e₂.toContinuousLinearMap.comp e₁.toContinuousLinearMap)
+  exact isLinearSymplectic_comp h₂ h₁
 
 end ClassicalMechanics
