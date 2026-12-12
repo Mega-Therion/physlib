@@ -7,6 +7,7 @@ module
 
 public import Physlib.ClassicalMechanics.HamiltonianMechanics.HamiltonsEquations
 public import Physlib.Mathematics.Calculus.Gradient
+public import Physlib.Mathematics.Calculus.Hessian
 public import Physlib.Mathematics.KroneckerDelta.Basic
 /-!
 
@@ -45,6 +46,10 @@ derivatives on phase space.
 - `poissonBracket_mul_left`, `poissonBracket_mul_right` : the bracket satisfies the Leibniz rule
   in each argument.
 - `poissonBracket_jacobi_affineObservable` : the Jacobi identity for affine observables.
+- `poissonBracket_jacobi` : the Jacobi identity for `C²` observables (zero `sorry`).
+- `inner_positionGradient_gradient_momentum_poissonBracket` /
+  `inner_momentumGradient_gradient_position_poissonBracket` : Hessian contractions of one
+  nested bracket (Stage 2 transport into Poisson form).
 - `deriv_comp_eq_inner_gradient_add` : the time derivative of a phase-space function composed with
   a trajectory is the sum of its gradients paired with the trajectory's velocities.
 - `deriv_comp_eq_poissonBracket` : along a solution of Hamilton's equations, the time derivative of
@@ -63,6 +68,7 @@ derivatives on phase space.
   - E.2. Time evolution as the Poisson bracket with the Hamiltonian
 - F. Canonical coordinate relations
 - G. Affine observables
+- H. Hessian expansion of nested brackets
 
 ## iv. References
 
@@ -79,7 +85,7 @@ namespace ClassicalMechanics
 
 variable {X} [NormedAddCommGroup X] [InnerProductSpace ℝ X] [CompleteSpace X]
 
-TODO "Add the Jacobi identity for `poissonBracket`."
+-- Jacobi identity: see `poissonBracket_jacobi` in section H (requires ContDiff 2).
 
 /-!
 
@@ -412,5 +418,279 @@ lemma poissonBracket_jacobi_affineObservable (f g h : AffineObservable X) (p q :
     hhf, poissonBracket_const_right (h.bracketConst f) g.toFun p q,
     hfg, poissonBracket_const_right (f.bracketConst g) h.toFun p q]
   ring
+
+/-!
+
+## H. Hessian expansion of nested brackets
+
+Under a `C²` hypothesis on the uncurried observables, one nested Poisson bracket expands into
+four product-Hessian contractions. These are the Stage-2 transport lemmas specialized to the
+outer pairing that appears in `{f,{g,h}}`.
+
+-/
+
+/-- Momentum partial gradient of a curried phase-space observable. -/
+noncomputable def momentumGradientAt (f : X → X → ℝ) (p q : X) : X :=
+  gradient (fun p' => f p' q) p
+
+/-- Position partial gradient of a curried phase-space observable. -/
+noncomputable def positionGradientAt (f : X → X → ℝ) (p q : X) : X :=
+  gradient (fun q' => f p q') q
+
+/-- Differentiability of `p ↦ {g,h}(p,q)` from `C²` hypotheses on `g` and `h`. -/
+lemma differentiableAt_poissonBracket_momentum
+    (g h : X → X → ℝ) (p q : X)
+    (hg : ContDiff ℝ 2 (Function.uncurry g)) (hh : ContDiff ℝ 2 (Function.uncurry h)) :
+    DifferentiableAt ℝ (fun p' => poissonBracket g h p' q) p := by
+  unfold poissonBracket
+  have hgq := differentiableAt_positionGradient_wrt_momentum g p q hg
+  have hhp := differentiableAt_momentumGradient_wrt_momentum h p q hh
+  have hgp := differentiableAt_momentumGradient_wrt_momentum g p q hg
+  have hhq := differentiableAt_positionGradient_wrt_momentum h p q hh
+  exact ((hgq.inner (𝕜 := ℝ) hhp).sub (hgp.inner (𝕜 := ℝ) hhq))
+
+/-- Differentiability of `q ↦ {g,h}(p,q)` from `C²` hypotheses on `g` and `h`. -/
+lemma differentiableAt_poissonBracket_position
+    (g h : X → X → ℝ) (p q : X)
+    (hg : ContDiff ℝ 2 (Function.uncurry g)) (hh : ContDiff ℝ 2 (Function.uncurry h)) :
+    DifferentiableAt ℝ (fun q' => poissonBracket g h p q') q := by
+  unfold poissonBracket
+  have hgq := differentiableAt_positionGradient_wrt_position g p q hg
+  have hhp := differentiableAt_momentumGradient_wrt_position h p q hh
+  have hgp := differentiableAt_momentumGradient_wrt_position g p q hg
+  have hhq := differentiableAt_positionGradient_wrt_position h p q hh
+  exact ((hgq.inner (𝕜 := ℝ) hhp).sub (hgp.inner (𝕜 := ℝ) hhq))
+
+/-- Outer momentum contraction of `{g,h}` against the position gradient of `f`. -/
+lemma inner_positionGradient_gradient_momentum_poissonBracket
+    (f g h : X → X → ℝ) (p q : X)
+    (hg : ContDiff ℝ 2 (Function.uncurry g)) (hh : ContDiff ℝ 2 (Function.uncurry h)) :
+    ⟪positionGradientAt f p q, gradient (fun p' => poissonBracket g h p' q) p⟫_ℝ =
+      secondFDerivProd (Function.uncurry g) (p, q)
+        (positionGradientAt f p q, 0) (0, momentumGradientAt h p q) +
+      secondFDerivProd (Function.uncurry h) (p, q)
+        (positionGradientAt f p q, 0) (positionGradientAt g p q, 0) -
+      secondFDerivProd (Function.uncurry g) (p, q)
+        (positionGradientAt f p q, 0) (positionGradientAt h p q, 0) -
+      secondFDerivProd (Function.uncurry h) (p, q)
+        (positionGradientAt f p q, 0) (0, momentumGradientAt g p q) := by
+  set u : X := positionGradientAt f p q
+  have hpair :
+      ⟪u, gradient (fun p' => poissonBracket g h p' q) p⟫_ℝ =
+        fderiv ℝ (fun p' => poissonBracket g h p' q) p u := by
+    exact (inner_gradient_right (f := fun p' => poissonBracket g h p' q) (x := u) (y := p))
+  rw [hpair]
+  have hgq := differentiableAt_positionGradient_wrt_momentum g p q hg
+  have hhp := differentiableAt_momentumGradient_wrt_momentum h p q hh
+  have hgp := differentiableAt_momentumGradient_wrt_momentum g p q hg
+  have hhq := differentiableAt_positionGradient_wrt_momentum h p q hh
+  have h1 :
+      fderiv ℝ (fun p' =>
+          ⟪gradient (fun q' => g p' q') q, gradient (fun p'' => h p'' q) p'⟫_ℝ) p u =
+        ⟪gradient (fun q' => g p q') q, fderiv ℝ (fun p' => gradient (fun p'' => h p'' q) p') p u⟫_ℝ +
+        ⟪fderiv ℝ (fun p' => gradient (fun q' => g p' q') q) p u, gradient (fun p'' => h p'' q) p⟫_ℝ :=
+    fderiv_inner_apply (𝕜 := ℝ) hgq hhp u
+  have h2 :
+      fderiv ℝ (fun p' =>
+          ⟪gradient (fun p'' => g p'' q) p', gradient (fun q' => h p' q') q⟫_ℝ) p u =
+        ⟪gradient (fun p'' => g p'' q) p, fderiv ℝ (fun p' => gradient (fun q' => h p' q') q) p u⟫_ℝ +
+        ⟪fderiv ℝ (fun p' => gradient (fun p'' => g p'' q) p') p u, gradient (fun q' => h p q') q⟫_ℝ :=
+    fderiv_inner_apply (𝕜 := ℝ) hgp hhq u
+  have t1' :
+      ⟪gradient (fun q' => g p q') q,
+          fderiv ℝ (fun p' => gradient (fun p'' => h p'' q) p') p u⟫_ℝ =
+        secondFDerivProd (Function.uncurry h) (p, q) (u, 0)
+          (positionGradientAt g p q, 0) := by
+    rw [real_inner_comm]
+    simpa [positionGradientAt] using
+      (inner_fderiv_momentumGradient_wrt_momentum h p q u (positionGradientAt g p q) hh)
+  have t2' :
+      ⟪fderiv ℝ (fun p' => gradient (fun q' => g p' q') q) p u,
+          gradient (fun p'' => h p'' q) p⟫_ℝ =
+        secondFDerivProd (Function.uncurry g) (p, q) (u, 0)
+          (0, momentumGradientAt h p q) := by
+    simpa [momentumGradientAt] using
+      (inner_fderiv_positionGradient_wrt_momentum g p q u (momentumGradientAt h p q) hg)
+  have t3' :
+      ⟪gradient (fun p'' => g p'' q) p,
+          fderiv ℝ (fun p' => gradient (fun q' => h p' q') q) p u⟫_ℝ =
+        secondFDerivProd (Function.uncurry h) (p, q) (u, 0)
+          (0, momentumGradientAt g p q) := by
+    rw [real_inner_comm]
+    simpa [momentumGradientAt] using
+      (inner_fderiv_positionGradient_wrt_momentum h p q u (momentumGradientAt g p q) hh)
+  have t4' :
+      ⟪fderiv ℝ (fun p' => gradient (fun p'' => g p'' q) p') p u,
+          gradient (fun q' => h p q') q⟫_ℝ =
+        secondFDerivProd (Function.uncurry g) (p, q) (u, 0)
+          (positionGradientAt h p q, 0) := by
+    simpa [positionGradientAt] using
+      (inner_fderiv_momentumGradient_wrt_momentum g p q u (positionGradientAt h p q) hg)
+  have hBapply : fderiv ℝ (fun p' => poissonBracket g h p' q) p u =
+      fderiv ℝ (fun p' =>
+          ⟪gradient (fun q' => g p' q') q, gradient (fun p'' => h p'' q) p'⟫_ℝ) p u -
+        fderiv ℝ (fun p' =>
+          ⟪gradient (fun p'' => g p'' q) p', gradient (fun q' => h p' q') q⟫_ℝ) p u := by
+    simp only [poissonBracket]
+    change (fderiv ℝ
+        ((fun p' => ⟪gradient (fun q' => g p' q') q, gradient (fun p'' => h p'' q) p'⟫_ℝ) -
+          (fun p' => ⟪gradient (fun p'' => g p'' q) p', gradient (fun q' => h p' q') q⟫_ℝ)) p) u =
+      _
+    rw [fderiv_sub (hgq.inner (𝕜 := ℝ) hhp) (hgp.inner (𝕜 := ℝ) hhq)]
+    rfl
+  rw [hBapply, h1, h2, t1', t2', t3', t4']
+  abel
+
+/-- Outer position contraction of `{g,h}` against the momentum gradient of `f`. -/
+lemma inner_momentumGradient_gradient_position_poissonBracket
+    (f g h : X → X → ℝ) (p q : X)
+    (hg : ContDiff ℝ 2 (Function.uncurry g)) (hh : ContDiff ℝ 2 (Function.uncurry h)) :
+    ⟪momentumGradientAt f p q, gradient (fun q' => poissonBracket g h p q') q⟫_ℝ =
+      secondFDerivProd (Function.uncurry g) (p, q)
+        (0, momentumGradientAt f p q) (0, momentumGradientAt h p q) +
+      secondFDerivProd (Function.uncurry h) (p, q)
+        (0, momentumGradientAt f p q) (positionGradientAt g p q, 0) -
+      secondFDerivProd (Function.uncurry g) (p, q)
+        (0, momentumGradientAt f p q) (positionGradientAt h p q, 0) -
+      secondFDerivProd (Function.uncurry h) (p, q)
+        (0, momentumGradientAt f p q) (0, momentumGradientAt g p q) := by
+  set v : X := momentumGradientAt f p q
+  have hpair :
+      ⟪v, gradient (fun q' => poissonBracket g h p q') q⟫_ℝ =
+        fderiv ℝ (fun q' => poissonBracket g h p q') q v := by
+    exact (inner_gradient_right (f := fun q' => poissonBracket g h p q') (x := v) (y := q))
+  rw [hpair]
+  have hgq := differentiableAt_positionGradient_wrt_position g p q hg
+  have hhp := differentiableAt_momentumGradient_wrt_position h p q hh
+  have hgp := differentiableAt_momentumGradient_wrt_position g p q hg
+  have hhq := differentiableAt_positionGradient_wrt_position h p q hh
+  have h1 :
+      fderiv ℝ (fun q' =>
+          ⟪gradient (fun q'' => g p q'') q', gradient (fun p' => h p' q') p⟫_ℝ) q v =
+        ⟪gradient (fun q'' => g p q'') q, fderiv ℝ (fun q' => gradient (fun p' => h p' q') p) q v⟫_ℝ +
+        ⟪fderiv ℝ (fun q' => gradient (fun q'' => g p q'') q') q v, gradient (fun p' => h p' q) p⟫_ℝ :=
+    fderiv_inner_apply (𝕜 := ℝ) hgq hhp v
+  have h2 :
+      fderiv ℝ (fun q' =>
+          ⟪gradient (fun p' => g p' q') p, gradient (fun q'' => h p q'') q'⟫_ℝ) q v =
+        ⟪gradient (fun p' => g p' q) p, fderiv ℝ (fun q' => gradient (fun q'' => h p q'') q') q v⟫_ℝ +
+        ⟪fderiv ℝ (fun q' => gradient (fun p' => g p' q') p) q v, gradient (fun q'' => h p q'') q⟫_ℝ :=
+    fderiv_inner_apply (𝕜 := ℝ) hgp hhq v
+  have t1' :
+      ⟪gradient (fun q'' => g p q'') q,
+          fderiv ℝ (fun q' => gradient (fun p' => h p' q') p) q v⟫_ℝ =
+        secondFDerivProd (Function.uncurry h) (p, q) (0, v)
+          (positionGradientAt g p q, 0) := by
+    rw [real_inner_comm]
+    simpa [positionGradientAt] using
+      (inner_fderiv_momentumGradient_wrt_position h p q v (positionGradientAt g p q) hh)
+  have t2' :
+      ⟪fderiv ℝ (fun q' => gradient (fun q'' => g p q'') q') q v,
+          gradient (fun p' => h p' q) p⟫_ℝ =
+        secondFDerivProd (Function.uncurry g) (p, q) (0, v)
+          (0, momentumGradientAt h p q) := by
+    simpa [momentumGradientAt] using
+      (inner_fderiv_positionGradient_wrt_position g p q v (momentumGradientAt h p q) hg)
+  have t3' :
+      ⟪gradient (fun p' => g p' q) p,
+          fderiv ℝ (fun q' => gradient (fun q'' => h p q'') q') q v⟫_ℝ =
+        secondFDerivProd (Function.uncurry h) (p, q) (0, v)
+          (0, momentumGradientAt g p q) := by
+    rw [real_inner_comm]
+    simpa [momentumGradientAt] using
+      (inner_fderiv_positionGradient_wrt_position h p q v (momentumGradientAt g p q) hh)
+  have t4' :
+      ⟪fderiv ℝ (fun q' => gradient (fun p' => g p' q') p) q v,
+          gradient (fun q'' => h p q'') q⟫_ℝ =
+        secondFDerivProd (Function.uncurry g) (p, q) (0, v)
+          (positionGradientAt h p q, 0) := by
+    simpa [positionGradientAt] using
+      (inner_fderiv_momentumGradient_wrt_position g p q v (positionGradientAt h p q) hg)
+  have hBapply : fderiv ℝ (fun q' => poissonBracket g h p q') q v =
+      fderiv ℝ (fun q' =>
+          ⟪gradient (fun q'' => g p q'') q', gradient (fun p' => h p' q') p⟫_ℝ) q v -
+        fderiv ℝ (fun q' =>
+          ⟪gradient (fun p' => g p' q') p, gradient (fun q'' => h p q'') q'⟫_ℝ) q v := by
+    simp only [poissonBracket]
+    change (fderiv ℝ
+        ((fun q' => ⟪gradient (fun q'' => g p q'') q', gradient (fun p' => h p' q') p⟫_ℝ) -
+          (fun q' => ⟪gradient (fun p' => g p' q') p, gradient (fun q'' => h p q'') q'⟫_ℝ)) q) v =
+      _
+    rw [fderiv_sub (hgq.inner (𝕜 := ℝ) hhp) (hgp.inner (𝕜 := ℝ) hhq)]
+    rfl
+  rw [hBapply, h1, h2, t1', t2', t3', t4']
+  abel
+
+/-- Full expansion of one doubly nested Poisson bracket into Hessian contractions. -/
+lemma poissonBracket_poissonBracket_eq_hessian_expansion
+    (f g h : X → X → ℝ) (p q : X)
+    (hg : ContDiff ℝ 2 (Function.uncurry g)) (hh : ContDiff ℝ 2 (Function.uncurry h)) :
+    poissonBracket f (fun p' q' => poissonBracket g h p' q') p q =
+      (secondFDerivProd (Function.uncurry g) (p, q)
+          (positionGradientAt f p q, 0) (0, momentumGradientAt h p q) +
+        secondFDerivProd (Function.uncurry h) (p, q)
+          (positionGradientAt f p q, 0) (positionGradientAt g p q, 0) -
+        secondFDerivProd (Function.uncurry g) (p, q)
+          (positionGradientAt f p q, 0) (positionGradientAt h p q, 0) -
+        secondFDerivProd (Function.uncurry h) (p, q)
+          (positionGradientAt f p q, 0) (0, momentumGradientAt g p q)) -
+      (secondFDerivProd (Function.uncurry g) (p, q)
+          (0, momentumGradientAt f p q) (0, momentumGradientAt h p q) +
+        secondFDerivProd (Function.uncurry h) (p, q)
+          (0, momentumGradientAt f p q) (positionGradientAt g p q, 0) -
+        secondFDerivProd (Function.uncurry g) (p, q)
+          (0, momentumGradientAt f p q) (positionGradientAt h p q, 0) -
+        secondFDerivProd (Function.uncurry h) (p, q)
+          (0, momentumGradientAt f p q) (0, momentumGradientAt g p q)) := by
+  have hL := inner_positionGradient_gradient_momentum_poissonBracket f g h p q hg hh
+  have hR := inner_momentumGradient_gradient_position_poissonBracket f g h p q hg hh
+  -- Expand only the outer bracket; keep the inner `{g,h}` folded for `hL`/`hR`.
+  change ⟪positionGradientAt f p q, gradient (fun p' => poissonBracket g h p' q) p⟫_ℝ -
+      ⟪momentumGradientAt f p q, gradient (fun q' => poissonBracket g h p q') q⟫_ℝ = _
+  rw [hL, hR]
+
+/-- The Jacobi identity for the Poisson bracket of `C²` observables.
+
+Proof: expand each nested bracket into eight product-Hessian contractions (24 terms), then
+cancel all twelve Schwarz pairs `(u,v) ↔ (v,u)`. -/
+theorem poissonBracket_jacobi (f g h : X → X → ℝ) (p q : X)
+    (hf : ContDiff ℝ 2 (Function.uncurry f))
+    (hg : ContDiff ℝ 2 (Function.uncurry g))
+    (hh : ContDiff ℝ 2 (Function.uncurry h)) :
+    poissonBracket f (fun p' q' => poissonBracket g h p' q') p q +
+      poissonBracket g (fun p' q' => poissonBracket h f p' q') p q +
+      poissonBracket h (fun p' q' => poissonBracket f g p' q') p q = 0 := by
+  rw [poissonBracket_poissonBracket_eq_hessian_expansion f g h p q hg hh,
+    poissonBracket_poissonBracket_eq_hessian_expansion g h f p q hh hf,
+    poissonBracket_poissonBracket_eq_hessian_expansion h f g p q hf hg]
+  -- One-sided Schwarz rewrites so each opposite-sign pair becomes identical.
+  -- g-pairs:
+  rw [secondFDerivProd_symm (Function.uncurry g) (p, q)
+      (0, momentumGradientAt h p q) (positionGradientAt f p q, 0) hg]           -- C6 → A1
+  rw [secondFDerivProd_symm (Function.uncurry g) (p, q)
+      (positionGradientAt h p q, 0) (positionGradientAt f p q, 0) hg]           -- C2 → A3
+  rw [secondFDerivProd_symm (Function.uncurry g) (p, q)
+      (0, momentumGradientAt h p q) (0, momentumGradientAt f p q) hg]           -- C8 → A5
+  rw [secondFDerivProd_symm (Function.uncurry g) (p, q)
+      (positionGradientAt h p q, 0) (0, momentumGradientAt f p q) hg]           -- C4 → A7
+  -- h-pairs:
+  rw [secondFDerivProd_symm (Function.uncurry h) (p, q)
+      (positionGradientAt g p q, 0) (positionGradientAt f p q, 0) hh]           -- B3 → A2
+  rw [secondFDerivProd_symm (Function.uncurry h) (p, q)
+      (0, momentumGradientAt g p q) (positionGradientAt f p q, 0) hh]           -- B7 → A4
+  rw [secondFDerivProd_symm (Function.uncurry h) (p, q)
+      (positionGradientAt g p q, 0) (0, momentumGradientAt f p q) hh]           -- B1 → A6
+  rw [secondFDerivProd_symm (Function.uncurry h) (p, q)
+      (0, momentumGradientAt g p q) (0, momentumGradientAt f p q) hh]           -- B5 → A8
+  -- f-pairs:
+  rw [secondFDerivProd_symm (Function.uncurry f) (p, q)
+      (positionGradientAt h p q, 0) (positionGradientAt g p q, 0) hf]           -- C3 → B2
+  rw [secondFDerivProd_symm (Function.uncurry f) (p, q)
+      (0, momentumGradientAt g p q) (positionGradientAt h p q, 0) hf]           -- B6 → C1
+  rw [secondFDerivProd_symm (Function.uncurry f) (p, q)
+      (0, momentumGradientAt h p q) (positionGradientAt g p q, 0) hf]           -- C7 → B4
+  rw [secondFDerivProd_symm (Function.uncurry f) (p, q)
+      (0, momentumGradientAt h p q) (0, momentumGradientAt g p q) hf]           -- C5 → B8
+  abel
 
 end ClassicalMechanics
