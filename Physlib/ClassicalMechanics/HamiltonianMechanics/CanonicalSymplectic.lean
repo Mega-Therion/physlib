@@ -29,8 +29,11 @@ $$\{f, g\} = -\omega(X_f, X_g).$$
 
 A (pointwise) canonical transformation is a phase-space map that pulls Poisson brackets back to
 Poisson brackets. Translations of phase space are canonical; the identity is canonical. The linear
-90° phase rotation `(p, q) ↦ (−q, p)` preserves `ω` and is therefore canonical. Linear maps that
-pull `ω` back to itself compose, giving the linear symplectic (Sp) layer in coordinates.
+90° phase rotation `(p, q) ↦ (−q, p)` preserves `ω` and is therefore canonical. Homotheties
+`(p, q) ↦ (c•p, c⁻¹•q)` (`c ≠ 0`) are likewise linear-symplectic and Poisson. The type-2
+generating function `S(q, P) = ⟪P, q⟫` recovers the identity transformation via
+`p = ∇_q S` and `Q = ∇_P S`. Linear maps that pull `ω` back to itself compose, giving the
+linear symplectic (Sp) layer in coordinates.
 
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
@@ -47,6 +50,8 @@ imported here.
 - `preservesPoissonBracket_id`, `preservesPoissonBracket_translation`
 - `IsLinearSymplectic` : linear maps with `L*ω = ω`
 - `phaseRotation`, `isLinearSymplectic_phaseRotation`, `preservesPoissonBracket_phaseRotation`
+- `scalingCLM`, `isLinearSymplectic_scaling`, `preservesPoissonBracket_scaling`
+- `type2IdentityGenerating` : `S(q,P)=⟪P,q⟫` with `∇_q S = P`, `∇_P S = q`
 
 ## iii. Table of contents
 
@@ -54,6 +59,7 @@ imported here.
 - B. Hamiltonian vector fields and the Poisson bridge
 - C. Canonical transformations (Poisson pullback)
 - D. Linear symplectic maps and the phase rotation
+- E. Scaling symplectic maps and the type-2 identity generator
 
 ## iv. References
 
@@ -304,5 +310,111 @@ lemma preservesPoissonBracket_phaseRotation (p q : X) :
     gradient_comp_neg (fun m => g m p) q
   simp only [hqF, hqG, inner_neg_left, inner_neg_right]
   ring
+
+/-!
+
+## E. Scaling symplectic maps and the type-2 identity generator
+
+-/
+
+/-- Scaling map `(p, q) ↦ (c • p, c⁻¹ • q)` as a continuous linear map (`c ≠ 0`). -/
+noncomputable def scalingCLM (c : ℝ) (_hc : c ≠ 0) : (X × X) →L[ℝ] (X × X) :=
+  ContinuousLinearMap.prod
+    (c • ContinuousLinearMap.fst ℝ X X)
+    (c⁻¹ • ContinuousLinearMap.snd ℝ X X)
+
+@[simp] lemma scalingCLM_apply (c : ℝ) (hc : c ≠ 0) (v : X × X) :
+    scalingCLM c hc v = (c • v.1, c⁻¹ • v.2) :=
+  rfl
+
+/-- For `c ≠ 0`, the scaling map preserves the canonical symplectic form. -/
+lemma isLinearSymplectic_scaling (c : ℝ) (hc : c ≠ 0) :
+    IsLinearSymplectic (X := X) (scalingCLM c hc) := by
+  intro v w
+  simp only [scalingCLM_apply, canonicalSymplectic, real_inner_smul_left, real_inner_smul_right]
+  field_simp [hc]
+
+/-- Chain rule for gradients under constant scaling: `∇(φ ∘ (c • ·)) x = c • ∇φ (c • x)`. -/
+lemma gradient_comp_const_smul (φ : X → ℝ) (c : ℝ) (x : X) :
+    gradient (fun y => φ (c • y)) x = c • gradient φ (c • x) := by
+  by_cases hc : c = 0
+  · subst hc
+    -- Both sides vanish: pullback is the constant `φ 0`, and `0 • ∇φ 0 = 0`.
+    simp only [zero_smul, gradient, fderiv_const_apply, map_zero]
+  · simp only [gradient]
+    by_cases hdiff : DifferentiableAt ℝ φ (c • x)
+    · have ht : HasFDerivAt (fun y : X => c • y) (c • ContinuousLinearMap.id ℝ X) x :=
+        (c • ContinuousLinearMap.id ℝ X).hasFDerivAt
+      have hcomp : HasFDerivAt (fun y => φ (c • y))
+          ((fderiv ℝ φ (c • x)).comp (c • ContinuousLinearMap.id ℝ X)) x :=
+        hdiff.hasFDerivAt.comp x ht
+      have hf : fderiv ℝ (fun y => φ (c • y)) x = c • fderiv ℝ φ (c • x) := by
+        rw [hcomp.fderiv]
+        ext u
+        simp
+      simp [hf]
+    · have hleft : ¬DifferentiableAt ℝ (fun y => φ (c • y)) x := by
+        intro h
+        refine hdiff ?_
+        have htinv : HasFDerivAt (fun y : X => c⁻¹ • y) (c⁻¹ • ContinuousLinearMap.id ℝ X)
+            (c • x) :=
+          (c⁻¹ • ContinuousLinearMap.id ℝ X).hasFDerivAt
+        have hx : c⁻¹ • (c • x) = x := by
+          rw [← mul_smul, inv_mul_cancel₀ hc, one_smul]
+        have hg : HasFDerivAt (fun y => φ (c • y)) (fderiv ℝ (fun y => φ (c • y)) x)
+            (c⁻¹ • (c • x)) := by
+          rw [hx]; exact h.hasFDerivAt
+        have hcomp : HasFDerivAt ((fun y => φ (c • y)) ∘ fun y => c⁻¹ • y)
+            ((fderiv ℝ (fun y => φ (c • y)) x).comp (c⁻¹ • ContinuousLinearMap.id ℝ X))
+            (c • x) :=
+          hg.comp (c • x) htinv
+        have heq : ((fun y => φ (c • y)) ∘ fun y => c⁻¹ • y) = φ := by
+          funext y
+          simp [Function.comp_apply, ← mul_smul, mul_inv_cancel₀ hc, one_smul]
+        rw [← heq]
+        exact hcomp.differentiableAt
+      simp [hdiff, hleft, fderiv_zero_of_not_differentiableAt]
+
+/-- Scaling `(p, q) ↦ (c • p, c⁻¹ • q)` preserves Poisson brackets when `c ≠ 0`. -/
+lemma preservesPoissonBracket_scaling (c : ℝ) (hc : c ≠ 0) (p q : X) :
+    PreservesPoissonBracket (fun p' q' => (c • p', c⁻¹ • q')) p q := by
+  intro f g
+  unfold poissonBracket
+  -- F(p',q') = f (c•p') (c⁻¹•q')
+  have hqF : gradient (fun q' => f (c • p) (c⁻¹ • q')) q =
+      c⁻¹ • gradient (fun q' => f (c • p) q') (c⁻¹ • q) :=
+    gradient_comp_const_smul (fun q' => f (c • p) q') c⁻¹ q
+  have hqG : gradient (fun q' => g (c • p) (c⁻¹ • q')) q =
+      c⁻¹ • gradient (fun q' => g (c • p) q') (c⁻¹ • q) :=
+    gradient_comp_const_smul (fun q' => g (c • p) q') c⁻¹ q
+  have hpF : gradient (fun p' => f (c • p') (c⁻¹ • q)) p =
+      c • gradient (fun p' => f p' (c⁻¹ • q)) (c • p) :=
+    gradient_comp_const_smul (fun p' => f p' (c⁻¹ • q)) c p
+  have hpG : gradient (fun p' => g (c • p') (c⁻¹ • q)) p =
+      c • gradient (fun p' => g p' (c⁻¹ • q)) (c • p) :=
+    gradient_comp_const_smul (fun p' => g p' (c⁻¹ • q)) c p
+  simp only [hqF, hqG, hpF, hpG, real_inner_smul_left, real_inner_smul_right]
+  field_simp [hc]
+
+/-- Type-2 generating function of the identity: `S(q, P) = ⟪P, q⟫`. -/
+def type2IdentityGenerating (q P : X) : ℝ :=
+  ⟪P, q⟫_ℝ
+
+/-- Type-2 relation `p = ∇_q S`: for the identity generator, `∇_q S(·, P) = P`. -/
+lemma type2IdentityGenerating_grad_q (q P : X) :
+    gradient (fun q' => type2IdentityGenerating q' P) q = P :=
+  (hasGradientAt_inner_left P q).gradient
+
+/-- Type-2 relation `Q = ∇_P S`: for the identity generator, `∇_P S(q, ·) = q`. -/
+lemma type2IdentityGenerating_grad_P (q P : X) :
+    gradient (fun P' => type2IdentityGenerating q P') P = q :=
+  (hasGradientAt_inner_right q P).gradient
+
+/-- The type-2 identity generator induces the identity point transformation
+`(p, q) = (P, Q)` with `p = ∇_q S` and `Q = ∇_P S`. -/
+lemma type2IdentityGenerating_induces_id (q P : X) :
+    gradient (fun q' => type2IdentityGenerating q' P) q = P ∧
+      gradient (fun P' => type2IdentityGenerating q P') P = q :=
+  ⟨type2IdentityGenerating_grad_q q P, type2IdentityGenerating_grad_P q P⟩
 
 end ClassicalMechanics
