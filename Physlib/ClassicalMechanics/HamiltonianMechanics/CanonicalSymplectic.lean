@@ -6,6 +6,7 @@ Authors: R. W. Yett
 module
 
 public import Physlib.ClassicalMechanics.HamiltonianMechanics.PoissonBracket
+public import Mathlib.Analysis.InnerProductSpace.LinearMap
 /-!
 
 # Canonical symplectic form and Poisson structure
@@ -32,8 +33,11 @@ Poisson brackets. Translations of phase space are canonical; the identity is can
 90° phase rotation `(p, q) ↦ (−q, p)` preserves `ω` and is therefore canonical. Homotheties
 `(p, q) ↦ (c•p, c⁻¹•q)` (`c ≠ 0`) are likewise linear-symplectic and Poisson. The type-2
 generating function `S(q, P) = ⟪P, q⟫` recovers the identity transformation via
-`p = ∇_q S` and `Q = ∇_P S`. Linear maps that pull `ω` back to itself compose, giving the
-linear symplectic (Sp) layer in coordinates.
+`p = ∇_q S` and `Q = ∇_P S`. More generally `S(q, P) = ⟪P, A q⟫` has
+`p = ∇_q S` (Riesz dual of `P ∘ A`) and `Q = A q`. Simultaneous orthogonal rotations
+`(p, q) ↦ (A p, A q)`
+(`A` a linear isometry equivalence) are linear-symplectic and Poisson. Linear maps that
+pull `ω` back to itself compose, giving the linear symplectic (Sp) layer in coordinates.
 
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
@@ -53,6 +57,9 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - `phaseRotation`, `isLinearSymplectic_phaseRotation`, `preservesPoissonBracket_phaseRotation`
 - `scalingCLM`, `isLinearSymplectic_scaling`, `preservesPoissonBracket_scaling`
 - `type2IdentityGenerating` : `S(q,P)=⟪P,q⟫` with `∇_q S = P`, `∇_P S = q`
+- `type2LinearGenerating` : `S(q,P)=⟪P, A q⟫` with `∇_q S` = Riesz dual of `P∘A`, `∇_P S = A q`
+- `simultaneousIsometryCLM`, `isLinearSymplectic_simultaneousIsometry`,
+  `preservesPoissonBracket_simultaneousIsometry`
 - `canonicalSymplectic_nondegenerate` : `ω` is nondegenerate (Hilbert Riesz)
 
 ## iii. Table of contents
@@ -63,6 +70,7 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - D. Linear symplectic maps and the phase rotation
 - E. Scaling symplectic maps and the type-2 identity generator
 - F. Nondegeneracy
+- G. Type-2 linear generators and simultaneous isometries
 
 ## iv. References
 
@@ -450,5 +458,117 @@ lemma canonicalSymplectic_nondegenerate_left (w : X × X)
   have := h v
   rw [canonicalSymplectic_skew v w, neg_eq_zero] at this
   exact this
+
+/-!
+
+## G. Type-2 linear generators and simultaneous isometries
+
+-/
+
+/-- Type-2 generating function for a continuous linear map `A`: `S(q, P) = ⟪P, A q⟫`.
+Specialises to `type2IdentityGenerating` when `A = id`. The type-2 relations are
+`p = ∇_q S` (Riesz adjoint of `A` applied to `P`) and `Q = ∇_P S = A q`. -/
+def type2LinearGenerating (A : X →L[ℝ] X) (q P : X) : ℝ :=
+  ⟪P, A q⟫_ℝ
+
+/-- Type-2 relation `p = ∇_q S`: the q-gradient is the Riesz representative of `P ∘ A`. -/
+lemma type2LinearGenerating_grad_q (A : X →L[ℝ] X) (q P : X) :
+    gradient (fun q' => type2LinearGenerating A q' P) q =
+      (InnerProductSpace.toDual ℝ X).symm ((InnerProductSpace.toDual ℝ X P).comp A) := by
+  have h : HasFDerivAt (fun q' => type2LinearGenerating A q' P)
+      ((InnerProductSpace.toDual ℝ X P).comp A) q := by
+    simp only [type2LinearGenerating]
+    exact (InnerProductSpace.toDual ℝ X P).hasFDerivAt.comp q A.hasFDerivAt
+  simp only [gradient, h.fderiv]
+
+/-- Type-2 relation `Q = ∇_P S`: `∇_P S(q, ·) = A q`. -/
+lemma type2LinearGenerating_grad_P (A : X →L[ℝ] X) (q P : X) :
+    gradient (fun P' => type2LinearGenerating A q P') P = A q := by
+  simp only [type2LinearGenerating]
+  exact (hasGradientAt_inner_right (A q) P).gradient
+
+/-- Identity generator is the linear generator at `ContinuousLinearMap.id`. -/
+lemma type2IdentityGenerating_eq_linear :
+    type2IdentityGenerating (X := X) = type2LinearGenerating (ContinuousLinearMap.id ℝ X) :=
+  rfl
+
+/-- Simultaneous action of a linear isometry equivalence on momentum-first phase space:
+`(p, q) ↦ (A p, A q)`. Uses `toContinuousLinearEquiv` (not `LinearMap.toContinuousLinearMap`,
+which demands `FiniteDimensional`). -/
+noncomputable def simultaneousIsometryCLM (A : X ≃ₗᵢ[ℝ] X) : (X × X) →L[ℝ] (X × X) :=
+  ContinuousLinearMap.prod
+    ((A.toContinuousLinearEquiv : X →L[ℝ] X).comp (ContinuousLinearMap.fst ℝ X X))
+    ((A.toContinuousLinearEquiv : X →L[ℝ] X).comp (ContinuousLinearMap.snd ℝ X X))
+
+@[simp] lemma simultaneousIsometryCLM_apply (A : X ≃ₗᵢ[ℝ] X) (v : X × X) :
+    simultaneousIsometryCLM A v = (A v.1, A v.2) :=
+  rfl
+
+/-- Simultaneous isometries preserve the canonical symplectic form. -/
+lemma isLinearSymplectic_simultaneousIsometry (A : X ≃ₗᵢ[ℝ] X) :
+    IsLinearSymplectic (X := X) (simultaneousIsometryCLM A) := by
+  intro v w
+  simp only [simultaneousIsometryCLM_apply, canonicalSymplectic]
+  rw [A.inner_map_map, A.inner_map_map]
+
+/-- For a linear isometry equivalence, `⟪w, A v⟫ = ⟪A.symm w, v⟫`. -/
+lemma linearIsometryEquiv_inner_symm_left (A : X ≃ₗᵢ[ℝ] X) (w v : X) :
+    ⟪w, A v⟫_ℝ = ⟪A.symm w, v⟫_ℝ := by
+  rw [← A.inner_map_map (A.symm w) v, A.apply_symm_apply]
+
+/-- Chain rule for gradients under a linear isometry equivalence:
+`∇(φ ∘ A) x = A.symm (∇φ (A x))`. -/
+lemma gradient_comp_linearIsometryEquiv (φ : X → ℝ) (A : X ≃ₗᵢ[ℝ] X) (x : X) :
+    gradient (fun y => φ (A y)) x = A.symm (gradient φ (A x)) := by
+  let Ac : X →L[ℝ] X := A.toContinuousLinearEquiv
+  let As : X →L[ℝ] X := A.symm.toContinuousLinearEquiv
+  by_cases hdiff : DifferentiableAt ℝ φ (A x)
+  · have hA : HasFDerivAt (fun y : X => (A : X → X) y) Ac x := Ac.hasFDerivAt
+    have hcomp : HasFDerivAt (fun y => φ (A y)) ((fderiv ℝ φ (A x)).comp Ac) x :=
+      hdiff.hasFDerivAt.comp x hA
+    refine ext_inner_right (𝕜 := ℝ) fun v => ?_
+    simp only [gradient]
+    rw [hcomp.fderiv, toDual_symm_apply, ContinuousLinearMap.comp_apply]
+    -- LHS: fderivφ (Ac v); RHS: ⟪A.symm (∇φ), v⟫ = ⟪∇φ, A v⟫ = fderivφ (A v)
+    change (fderiv ℝ φ (A x)) (A v) = _
+    rw [← linearIsometryEquiv_inner_symm_left, toDual_symm_apply]
+  · have hleft : ¬DifferentiableAt ℝ (fun y => φ (A y)) x := by
+      intro h
+      refine hdiff ?_
+      have htinv : HasFDerivAt (fun y : X => A.symm y) As (A x) := As.hasFDerivAt
+      have hx : A.symm (A x) = x := A.symm_apply_apply x
+      have hg : HasFDerivAt (fun y => φ (A y)) (fderiv ℝ (fun y => φ (A y)) x)
+          (A.symm (A x)) := by
+        rw [hx]; exact h.hasFDerivAt
+      have hcomp : HasFDerivAt ((fun y => φ (A y)) ∘ fun y => A.symm y)
+          ((fderiv ℝ (fun y => φ (A y)) x).comp As) (A x) :=
+        hg.comp (A x) htinv
+      have heq : ((fun y => φ (A y)) ∘ fun y => A.symm y) = φ := by
+        funext y; simp [Function.comp_apply]
+      rw [← heq]
+      exact hcomp.differentiableAt
+    simp only [gradient]
+    rw [fderiv_zero_of_not_differentiableAt hleft, fderiv_zero_of_not_differentiableAt hdiff,
+      map_zero, map_zero]
+
+/-- Simultaneous isometries preserve Poisson brackets. -/
+lemma preservesPoissonBracket_simultaneousIsometry (A : X ≃ₗᵢ[ℝ] X) (p q : X) :
+    PreservesPoissonBracket (fun p' q' => (A p', A q')) p q := by
+  intro f g
+  unfold poissonBracket
+  have hqF : gradient (fun q' => f (A p) (A q')) q =
+      A.symm (gradient (fun q' => f (A p) q') (A q)) :=
+    gradient_comp_linearIsometryEquiv (fun q' => f (A p) q') A q
+  have hqG : gradient (fun q' => g (A p) (A q')) q =
+      A.symm (gradient (fun q' => g (A p) q') (A q)) :=
+    gradient_comp_linearIsometryEquiv (fun q' => g (A p) q') A q
+  have hpF : gradient (fun p' => f (A p') (A q)) p =
+      A.symm (gradient (fun p' => f p' (A q)) (A p)) :=
+    gradient_comp_linearIsometryEquiv (fun p' => f p' (A q)) A p
+  have hpG : gradient (fun p' => g (A p') (A q)) p =
+      A.symm (gradient (fun p' => g p' (A q)) (A p)) :=
+    gradient_comp_linearIsometryEquiv (fun p' => g p' (A q)) A p
+  simp only [hqF, hqG, hpF, hpG]
+  rw [A.symm.inner_map_map, A.symm.inner_map_map]
 
 end ClassicalMechanics
