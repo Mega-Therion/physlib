@@ -8,6 +8,7 @@ module
 public import Physlib.ClassicalMechanics.HamiltonianMechanics.PoissonBracket
 public import Mathlib.Analysis.InnerProductSpace.LinearMap
 public import Mathlib.Analysis.InnerProductSpace.Symmetric
+public import Mathlib.Analysis.InnerProductSpace.Adjoint
 /-!
 
 # Canonical symplectic form and Poisson structure
@@ -46,6 +47,12 @@ potential `W(q) = ½⟪B q, q⟫` with `B` symmetric, this is the linear shear
 `(p, q) ↦ (p − B q, q)`, which preserves `ω`. For `ContDiff ℝ 1` observables the shear
 pulls Poisson brackets back (joint differentiability unlocks the coupled q-chain rule).
 
+The cotangent lift of a configuration equivalence `A : X ≃L[ℝ] X` is the Sp map
+`(p, q) ↦ ((A.symm)† p, A q)`, induced by the type-2 generator `S(q,P)=⟪P, A q⟫` when `A`
+is invertible. Its factors act separately on `p` and `q`, so the full
+`PreservesPoissonBracket` API applies (no ContDiff gate). When `A` is a linear isometry
+equivalence this recovers simultaneous rotation.
+
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
 imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
@@ -71,6 +78,8 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - `type2ShearGenerating` : `S=⟪P,q⟫+W(q)` with `∇_q S = P+∇W`, `∇_P S = q`
 - `type2QuadraticPotential`, `linearShearCLM`, `isLinearSymplectic_linearShear`
 - `gradient_linearShear_q`, `poissonBracket_pullback_linearShear` : ContDiff-1 shear CT
+- `cotangentLiftCLM`, `isLinearSymplectic_cotangentLift`,
+  `preservesPoissonBracket_cotangentLift` : Sp point transformations
 
 ## iii. Table of contents
 
@@ -83,6 +92,7 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - G. Type-2 linear generators and simultaneous isometries
 - H. Type-2 shears and linear shears in Sp
 - I. ContDiff Poisson pullback of the linear shear
+- J. Cotangent lifts of configuration equivalences
 
 ## iv. References
 
@@ -96,6 +106,7 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 noncomputable section
 
 open InnerProductSpace
+open scoped InnerProduct
 
 namespace ClassicalMechanics
 
@@ -805,5 +816,205 @@ lemma isLinearSymplectic_linearShear_neg (B : X →L[ℝ] X)
     (hB : (B : X →ₗ[ℝ] X).IsSymmetric) :
     IsLinearSymplectic (X := X) (linearShearCLM (-B)) :=
   isLinearSymplectic_linearShear (-B) (isSymmetric_neg B hB)
+
+/-!
+
+## J. Cotangent lifts of configuration equivalences
+
+-/
+
+/-- Cotangent lift of a configuration equivalence `A : X ≃L[ℝ] X`:
+`(p, q) ↦ ((A.symm)† p, A q)`. Induced by type-2 `S(q,P)=⟪P, A q⟫` when `A` is invertible. -/
+noncomputable def cotangentLiftCLM (A : X ≃L[ℝ] X) : (X × X) →L[ℝ] (X × X) :=
+  ContinuousLinearMap.prod
+    (((A.symm : X →L[ℝ] X).adjoint).comp (ContinuousLinearMap.fst ℝ X X))
+    ((A : X →L[ℝ] X).comp (ContinuousLinearMap.snd ℝ X X))
+
+@[simp] lemma cotangentLiftCLM_apply (A : X ≃L[ℝ] X) (v : X × X) :
+    cotangentLiftCLM A v = ((A.symm : X →L[ℝ] X).adjoint v.1, A v.2) :=
+  rfl
+
+/-- The cotangent lift preserves the canonical symplectic form. -/
+lemma isLinearSymplectic_cotangentLift (A : X ≃L[ℝ] X) :
+    IsLinearSymplectic (X := X) (cotangentLiftCLM A) := by
+  intro v w
+  simp only [cotangentLiftCLM_apply, canonicalSymplectic]
+  -- ⟨A.symm† v₁, A w₂⟩ − ⟨A.symm† w₁, A v₂⟩ = ⟨v₁, A.symm (A w₂)⟩ − ⟨w₁, A.symm (A v₂)⟩
+  rw [ContinuousLinearMap.adjoint_inner_left, ContinuousLinearMap.adjoint_inner_left]
+  simp [ContinuousLinearEquiv.symm_apply_apply]
+
+/-- Chain rule: `∇(φ ∘ A) x = A† (∇φ (A x))` for a continuous linear equivalence. -/
+lemma gradient_comp_continuousLinearEquiv (φ : X → ℝ) (A : X ≃L[ℝ] X) (x : X) :
+    gradient (fun y => φ (A y)) x =
+      (A : X →L[ℝ] X).adjoint (gradient φ (A x)) := by
+  let Ac : X →L[ℝ] X := A
+  let As : X →L[ℝ] X := A.symm
+  by_cases hdiff : DifferentiableAt ℝ φ (A x)
+  · have hA : HasFDerivAt (fun y : X => (A : X → X) y) Ac x := Ac.hasFDerivAt
+    have hcomp : HasFDerivAt (fun y => φ (A y)) ((fderiv ℝ φ (A x)).comp Ac) x :=
+      hdiff.hasFDerivAt.comp x hA
+    refine ext_inner_right (𝕜 := ℝ) fun v => ?_
+    simp only [gradient]
+    rw [hcomp.fderiv, toDual_symm_apply, ContinuousLinearMap.comp_apply,
+      ContinuousLinearMap.adjoint_inner_left, toDual_symm_apply]
+  · have hleft : ¬DifferentiableAt ℝ (fun y => φ (A y)) x := by
+      intro h
+      refine hdiff ?_
+      have htinv : HasFDerivAt (fun y : X => A.symm y) As (A x) := As.hasFDerivAt
+      have hx : A.symm (A x) = x := A.symm_apply_apply x
+      have hg : HasFDerivAt (fun y => φ (A y)) (fderiv ℝ (fun y => φ (A y)) x)
+          (A.symm (A x)) := by
+        rw [hx]; exact h.hasFDerivAt
+      have hcomp : HasFDerivAt ((fun y => φ (A y)) ∘ fun y => A.symm y)
+          ((fderiv ℝ (fun y => φ (A y)) x).comp As) (A x) :=
+        hg.comp (A x) htinv
+      have heq : ((fun y => φ (A y)) ∘ fun y => A.symm y) = φ := by
+        funext y; simp [Function.comp_apply]
+      rw [← heq]
+      exact hcomp.differentiableAt
+    simp only [gradient]
+    rw [fderiv_zero_of_not_differentiableAt hleft, fderiv_zero_of_not_differentiableAt hdiff,
+      map_zero, map_zero]
+
+/-- `(A.symm)† ∘ A† = id` and `A† ∘ (A.symm)† = id`. -/
+lemma adjoint_symm_comp_adjoint (A : X ≃L[ℝ] X) (z : X) :
+    (A.symm : X →L[ℝ] X).adjoint ((A : X →L[ℝ] X).adjoint z) = z := by
+  have hid : (A : X →L[ℝ] X).comp (A.symm : X →L[ℝ] X) = ContinuousLinearMap.id ℝ X := by
+    ext x; simp
+  have h := congrArg ContinuousLinearMap.adjoint hid
+  -- (A ∘ A.symm)† = A.symm† ∘ A†
+  rw [ContinuousLinearMap.adjoint_comp] at h
+  simpa [ContinuousLinearMap.adjoint_id, ContinuousLinearMap.comp_apply] using
+    congrArg (fun M : X →L[ℝ] X => M z) h
+
+lemma adjoint_comp_adjoint_symm (A : X ≃L[ℝ] X) (z : X) :
+    (A : X →L[ℝ] X).adjoint ((A.symm : X →L[ℝ] X).adjoint z) = z := by
+  have hid : (A.symm : X →L[ℝ] X).comp (A : X →L[ℝ] X) = ContinuousLinearMap.id ℝ X := by
+    ext x; simp
+  have h := congrArg ContinuousLinearMap.adjoint hid
+  rw [ContinuousLinearMap.adjoint_comp] at h
+  simpa [ContinuousLinearMap.adjoint_id, ContinuousLinearMap.comp_apply] using
+    congrArg (fun M : X →L[ℝ] X => M z) h
+
+/-- Chain rule for the momentum factor `(A.symm)†`:
+`∇(φ ∘ (A.symm)†) x = A.symm (∇φ ((A.symm)† x))`. -/
+lemma gradient_comp_adjoint_symm (φ : X → ℝ) (A : X ≃L[ℝ] X) (x : X) :
+    gradient (fun y => φ ((A.symm : X →L[ℝ] X).adjoint y)) x =
+      A.symm (gradient φ ((A.symm : X →L[ℝ] X).adjoint x)) := by
+  let L : X →L[ℝ] X := (A.symm : X →L[ℝ] X).adjoint
+  let Linv : X →L[ℝ] X := (A : X →L[ℝ] X).adjoint
+  by_cases hdiff : DifferentiableAt ℝ φ (L x)
+  · have hL : HasFDerivAt (fun y : X => L y) L x := L.hasFDerivAt
+    have hcomp : HasFDerivAt (fun y => φ (L y)) ((fderiv ℝ φ (L x)).comp L) x :=
+      hdiff.hasFDerivAt.comp x hL
+    refine ext_inner_right (𝕜 := ℝ) fun v => ?_
+    simp only [gradient]
+    rw [hcomp.fderiv, toDual_symm_apply, ContinuousLinearMap.comp_apply]
+    -- fderivφ (L v) = ⟪∇φ, L v⟫ = ⟪A.symm (∇φ), v⟫
+    -- since ⟪A.symm w, v⟫ = ⟪w, (A.symm)† v⟫ = ⟪w, L v⟫
+    set w : X := (toDual ℝ X).symm (fderiv ℝ φ (L x))
+    change (fderiv ℝ φ (L x)) (L v) = ⟪(A.symm : X →L[ℝ] X) w, v⟫_ℝ
+    have hinner : ⟪(A.symm : X →L[ℝ] X) w, v⟫_ℝ = ⟪w, L v⟫_ℝ :=
+      (ContinuousLinearMap.adjoint_inner_right (A.symm : X →L[ℝ] X) w v).symm
+    rw [hinner, toDual_symm_apply]
+  · have hleft : ¬DifferentiableAt ℝ (fun y => φ (L y)) x := by
+      intro h
+      refine hdiff ?_
+      have htinv : HasFDerivAt (fun y : X => Linv y) Linv (L x) := Linv.hasFDerivAt
+      have hx : Linv (L x) = x := adjoint_comp_adjoint_symm A x
+      have hg : HasFDerivAt (fun y => φ (L y)) (fderiv ℝ (fun y => φ (L y)) x)
+          (Linv (L x)) := by
+        rw [hx]; exact h.hasFDerivAt
+      have hcomp : HasFDerivAt ((fun y => φ (L y)) ∘ fun y => Linv y)
+          ((fderiv ℝ (fun y => φ (L y)) x).comp Linv) (L x) :=
+        hg.comp (L x) htinv
+      have heq : ((fun y => φ (L y)) ∘ fun y => Linv y) = φ := by
+        funext y; simp [Function.comp_apply, L, Linv, adjoint_symm_comp_adjoint]
+      rw [← heq]
+      exact hcomp.differentiableAt
+    simp only [gradient]
+    rw [fderiv_zero_of_not_differentiableAt hleft, fderiv_zero_of_not_differentiableAt hdiff,
+      map_zero, map_zero]
+
+/-- The cotangent lift preserves Poisson brackets. -/
+lemma preservesPoissonBracket_cotangentLift (A : X ≃L[ℝ] X) (p q : X) :
+    PreservesPoissonBracket
+      (fun p' q' => ((A.symm : X →L[ℝ] X).adjoint p', A q')) p q := by
+  intro f g
+  unfold poissonBracket
+  have hqF : gradient (fun q' => f ((A.symm : X →L[ℝ] X).adjoint p) (A q')) q =
+      (A : X →L[ℝ] X).adjoint
+        (gradient (fun q' => f ((A.symm : X →L[ℝ] X).adjoint p) q') (A q)) :=
+    gradient_comp_continuousLinearEquiv
+      (fun q' => f ((A.symm : X →L[ℝ] X).adjoint p) q') A q
+  have hqG : gradient (fun q' => g ((A.symm : X →L[ℝ] X).adjoint p) (A q')) q =
+      (A : X →L[ℝ] X).adjoint
+        (gradient (fun q' => g ((A.symm : X →L[ℝ] X).adjoint p) q') (A q)) :=
+    gradient_comp_continuousLinearEquiv
+      (fun q' => g ((A.symm : X →L[ℝ] X).adjoint p) q') A q
+  have hpF : gradient (fun p' => f ((A.symm : X →L[ℝ] X).adjoint p') (A q)) p =
+      A.symm (gradient (fun p' => f p' (A q))
+        ((A.symm : X →L[ℝ] X).adjoint p)) :=
+    gradient_comp_adjoint_symm (fun p' => f p' (A q)) A p
+  have hpG : gradient (fun p' => g ((A.symm : X →L[ℝ] X).adjoint p') (A q)) p =
+      A.symm (gradient (fun p' => g p' (A q))
+        ((A.symm : X →L[ℝ] X).adjoint p)) :=
+    gradient_comp_adjoint_symm (fun p' => g p' (A q)) A p
+  simp only [hqF, hqG, hpF, hpG]
+  have h1 : ⟪(A : X →L[ℝ] X).adjoint
+        (gradient (fun q' => f ((A.symm : X →L[ℝ] X).adjoint p) q') (A q)),
+      A.symm (gradient (fun p' => g p' (A q))
+        ((A.symm : X →L[ℝ] X).adjoint p))⟫_ℝ =
+      ⟪gradient (fun q' => f ((A.symm : X →L[ℝ] X).adjoint p) q') (A q),
+        gradient (fun p' => g p' (A q))
+          ((A.symm : X →L[ℝ] X).adjoint p)⟫_ℝ := by
+    rw [ContinuousLinearMap.adjoint_inner_left]
+    simp [ContinuousLinearEquiv.apply_symm_apply]
+  have h2 : ⟪A.symm (gradient (fun p' => f p' (A q))
+        ((A.symm : X →L[ℝ] X).adjoint p)),
+      (A : X →L[ℝ] X).adjoint
+        (gradient (fun q' => g ((A.symm : X →L[ℝ] X).adjoint p) q') (A q))⟫_ℝ =
+      ⟪gradient (fun p' => f p' (A q))
+          ((A.symm : X →L[ℝ] X).adjoint p),
+        gradient (fun q' => g ((A.symm : X →L[ℝ] X).adjoint p) q') (A q)⟫_ℝ := by
+    -- ⟪A.symm u, A† v⟫ = ⟪A (A.symm u), v⟫ = ⟪u, v⟫
+    rw [ContinuousLinearMap.adjoint_inner_right]
+    simp [ContinuousLinearEquiv.apply_symm_apply]
+  rw [h1, h2]
+
+/-- Type-2 linear generator at an equivalence induces the cotangent lift:
+`p = A† P`, `Q = A q`, hence `(P, Q) = ((A.symm)† p, A q)`. -/
+lemma type2Linear_induces_cotangentLift (A : X ≃L[ℝ] X) (q P : X) :
+    gradient (fun q' => type2LinearGenerating (A : X →L[ℝ] X) q' P) q =
+        (A : X →L[ℝ] X).adjoint P ∧
+      gradient (fun P' => type2LinearGenerating (A : X →L[ℝ] X) q P') P = A q ∧
+      cotangentLiftCLM A ((A : X →L[ℝ] X).adjoint P, q) = (P, A q) := by
+  refine ⟨?_, type2LinearGenerating_grad_P (A : X →L[ℝ] X) q P, ?_⟩
+  · have h := type2LinearGenerating_grad_q (A : X →L[ℝ] X) q P
+    refine h.trans ?_
+    refine ext_inner_right (𝕜 := ℝ) fun v => ?_
+    simp only [ContinuousLinearMap.adjoint_inner_left, toDual_symm_apply,
+      ContinuousLinearMap.comp_apply]
+    rfl
+  · simp only [cotangentLiftCLM_apply, Prod.mk.injEq, and_true]
+    exact adjoint_symm_comp_adjoint A P
+
+/-- For a linear isometry equivalence, `(A.symm)† = A`, so the cotangent lift is
+simultaneous rotation. -/
+lemma cotangentLiftCLM_linearIsometryEquiv (A : X ≃ₗᵢ[ℝ] X) :
+    cotangentLiftCLM A.toContinuousLinearEquiv = simultaneousIsometryCLM A := by
+  have hAdj : (A.toContinuousLinearEquiv.symm : X →L[ℝ] X).adjoint =
+      (A.toContinuousLinearEquiv : X →L[ℝ] X) := by
+    ext x
+    refine ext_inner_right (𝕜 := ℝ) fun y => ?_
+    rw [ContinuousLinearMap.adjoint_inner_left]
+    -- ⟪x, A.symm y⟫ = ⟪A x, A (A.symm y)⟫ = ⟪A x, y⟫
+    change ⟪x, (A.symm : X → X) y⟫_ℝ = ⟪(A : X → X) x, y⟫_ℝ
+    rw [← A.inner_map_map x (A.symm y), A.apply_symm_apply]
+  apply ContinuousLinearMap.ext
+  intro v
+  apply Prod.ext
+  · simp [cotangentLiftCLM_apply, simultaneousIsometryCLM_apply, hAdj]
+  · simp [cotangentLiftCLM_apply, simultaneousIsometryCLM_apply]
 
 end ClassicalMechanics
