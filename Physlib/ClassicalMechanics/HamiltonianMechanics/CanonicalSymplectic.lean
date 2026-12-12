@@ -53,6 +53,11 @@ is invertible. Its factors act separately on `p` and `q`, so the full
 `PreservesPoissonBracket` API applies (no ContDiff gate). When `A` is a linear isometry
 equivalence this recovers simultaneous rotation.
 
+The linear Sp layer is closed under composition and under right inverses: if `L` is Sp and
+`L ∘ M = id`, then `M` is Sp. Consequently each generator has an Sp inverse — phase
+rotation has order 4, scaling at `c` inverts by scaling at `c⁻¹`, the shear by `-B`, and
+the cotangent lift of `A` by the cotangent lift of `A.symm`.
+
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
 imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
@@ -80,6 +85,8 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - `gradient_linearShear_q`, `poissonBracket_pullback_linearShear` : ContDiff-1 shear CT
 - `cotangentLiftCLM`, `isLinearSymplectic_cotangentLift`,
   `preservesPoissonBracket_cotangentLift` : Sp point transformations
+- `isLinearSymplectic_of_right_inverse` : Sp closed under right inverses
+- generator inverses: phase rotation order 4, scaling `c⁻¹`, cotangent lift of `A.symm`
 
 ## iii. Table of contents
 
@@ -93,6 +100,7 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - H. Type-2 shears and linear shears in Sp
 - I. ContDiff Poisson pullback of the linear shear
 - J. Cotangent lifts of configuration equivalences
+- K. Sp inverses for the linear generator family
 
 ## iv. References
 
@@ -1016,5 +1024,72 @@ lemma cotangentLiftCLM_linearIsometryEquiv (A : X ≃ₗᵢ[ℝ] X) :
   apply Prod.ext
   · simp [cotangentLiftCLM_apply, simultaneousIsometryCLM_apply, hAdj]
   · simp [cotangentLiftCLM_apply, simultaneousIsometryCLM_apply]
+
+/-!
+
+## K. Sp inverses for the linear generator family
+
+-/
+
+/-- If `L` is linear-symplectic and `L ∘ M = id`, then `M` is linear-symplectic.
+(Right inverses of Sp maps are Sp.) -/
+lemma isLinearSymplectic_of_right_inverse {L M : (X × X) →L[ℝ] (X × X)}
+    (hL : IsLinearSymplectic L) (hLM : L.comp M = ContinuousLinearMap.id ℝ (X × X)) :
+    IsLinearSymplectic M := by
+  intro v w
+  have h := hL (M v) (M w)
+  -- h: ω(L(Mv), L(Mw)) = ω(Mv, Mw); rewrite L∘M = id on the left
+  have hLv : L (M v) = v := by
+    simpa [ContinuousLinearMap.comp_apply] using congrArg (fun f : (X × X) →L[ℝ] (X × X) => f v) hLM
+  have hLw : L (M w) = w := by
+    simpa [ContinuousLinearMap.comp_apply] using congrArg (fun f : (X × X) →L[ℝ] (X × X) => f w) hLM
+  rw [hLv, hLw] at h
+  exact h.symm
+
+/-- Phase rotation squared is central inversion: `R²(p, q) = (−p, −q)`. -/
+lemma phaseRotationCLM_comp_self (v : X × X) :
+    phaseRotationCLM (phaseRotationCLM v) = -v := by
+  ext <;> simp [phaseRotationCLM_apply, phaseRotation]
+
+/-- Phase rotation has order 4: `R⁴ = id`. -/
+lemma phaseRotationCLM_order_four (v : X × X) :
+    phaseRotationCLM (phaseRotationCLM (phaseRotationCLM (phaseRotationCLM v))) = v := by
+  rw [phaseRotationCLM_comp_self, phaseRotationCLM_comp_self, neg_neg]
+
+/-- The inverse phase rotation `(p, q) ↦ (q, −p)` equals `R³`. -/
+lemma phaseRotationCLM_inv_apply (v : X × X) :
+    phaseRotationCLM (phaseRotationCLM (phaseRotationCLM v)) = (v.2, -v.1) := by
+  simp [phaseRotationCLM_apply, phaseRotation]
+
+/-- Scaling at `c` and scaling at `c⁻¹` are mutual inverses. -/
+lemma scalingCLM_comp_inv (c : ℝ) (hc : c ≠ 0) (v : X × X) :
+    scalingCLM c⁻¹ (inv_ne_zero hc) (scalingCLM c hc v) = v := by
+  simp [scalingCLM_apply, smul_smul, hc]
+
+lemma scalingCLM_inv_comp (c : ℝ) (hc : c ≠ 0) (v : X × X) :
+    scalingCLM c hc (scalingCLM c⁻¹ (inv_ne_zero hc) v) = v := by
+  simp [scalingCLM_apply, smul_smul, hc, inv_inv]
+/-- Scaling at `c⁻¹` is linear-symplectic. -/
+lemma isLinearSymplectic_scaling_inv (c : ℝ) (hc : c ≠ 0) :
+    IsLinearSymplectic (X := X) (scalingCLM c⁻¹ (inv_ne_zero hc)) :=
+  isLinearSymplectic_scaling c⁻¹ (inv_ne_zero hc)
+
+/-- Cotangent lift of `A.symm` inverts the cotangent lift of `A`. -/
+lemma cotangentLiftCLM_comp_symm (A : X ≃L[ℝ] X) (v : X × X) :
+    cotangentLiftCLM A.symm (cotangentLiftCLM A v) = v := by
+  -- A.symm lift: (p,q) ↦ (A† p, A.symm q); applied to ((A.symm)† p, A q)
+  simp only [cotangentLiftCLM_apply, ContinuousLinearEquiv.symm_symm]
+  apply Prod.ext
+  · exact adjoint_comp_adjoint_symm A v.1
+  · exact A.symm_apply_apply v.2
+
+lemma cotangentLiftCLM_symm_comp (A : X ≃L[ℝ] X) (v : X × X) :
+    cotangentLiftCLM A (cotangentLiftCLM A.symm v) = v := by
+  simpa using cotangentLiftCLM_comp_symm A.symm v
+
+/-- The inverse cotangent lift is linear-symplectic. -/
+lemma isLinearSymplectic_cotangentLift_symm (A : X ≃L[ℝ] X) :
+    IsLinearSymplectic (X := X) (cotangentLiftCLM A.symm) :=
+  isLinearSymplectic_cotangentLift A.symm
 
 end ClassicalMechanics
