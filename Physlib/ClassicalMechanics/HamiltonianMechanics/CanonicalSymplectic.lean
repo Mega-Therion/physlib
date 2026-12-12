@@ -44,8 +44,11 @@ pull `ω` back to itself compose, giving the linear symplectic (Sp) layer in coo
 Type-2 shears close the next Sp generator: `S(q, P) = ⟪P, q⟫ + W(q)` yields
 `p = P + ∇W(q)` and `Q = q`, hence `(p, q) ↦ (p − ∇W(q), q)`. For the quadratic
 potential `W(q) = ½⟪B q, q⟫` with `B` symmetric, this is the linear shear
-`(p, q) ↦ (p − B q, q)`, which preserves `ω`. For `ContDiff ℝ 1` observables the shear
-pulls Poisson brackets back (joint differentiability unlocks the coupled q-chain rule).
+`(p, q) ↦ (p − B q, q)`, which preserves `ω`. Joint Fréchet differentiability of an
+observable (weaker than `ContDiff ℝ 1`) unlocks the coupled q-chain rule for the shear;
+the ContDiff-1 statement is the smooth special case. A full `PreservesPoissonBracket`
+(∀ observables, no differentiability gate) is false for the shear: separate partials do
+not imply joint Fréchet, so the pointwise partial-only chain rule fails in general.
 
 The cotangent lift of a configuration equivalence `A : X ≃L[ℝ] X` is the Sp map
 `(p, q) ↦ ((A.symm)† p, A q)`, induced by the type-2 generator `S(q,P)=⟪P, A q⟫` when `A`
@@ -59,7 +62,9 @@ rotation has order 4, scaling at `c` inverts by scaling at `c⁻¹`, the shear b
 the cotangent lift of `A` by the cotangent lift of `A.symm`. These inverses package as
 `ContinuousLinearEquiv`s (`phaseRotationCLE`, `scalingCLE`, `linearShearCLE`,
 `cotangentLiftCLE`) whose underlying maps are Sp, so the generator family lives in the
-linear symplectic group in coordinates.
+linear symplectic group in coordinates. Every Sp CLE pulls Poisson brackets back at
+points where the observables are jointly Fréchet differentiable (`X_{H∘L} = L⁻¹ X_H∘L`
+via `ω(X_H,·) = −dH`), and the linear shear is the special case `linearShearCLE`.
 
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
@@ -85,12 +90,14 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - `canonicalSymplectic_nondegenerate` : `ω` is nondegenerate (Hilbert Riesz)
 - `type2ShearGenerating` : `S=⟪P,q⟫+W(q)` with `∇_q S = P+∇W`, `∇_P S = q`
 - `type2QuadraticPotential`, `linearShearCLM`, `isLinearSymplectic_linearShear`
-- `gradient_linearShear_q`, `poissonBracket_pullback_linearShear` : ContDiff-1 shear CT
+- `gradient_linearShear_q`, `poissonBracket_pullback_linearShear` : DifferentiableAt shear CT
 - `cotangentLiftCLM`, `isLinearSymplectic_cotangentLift`,
   `preservesPoissonBracket_cotangentLift` : Sp point transformations
 - `isLinearSymplectic_of_right_inverse` : Sp closed under right inverses
 - generator inverses: phase rotation order 4, scaling `c⁻¹`, cotangent lift of `A.symm`
 - `phaseRotationCLE`, `scalingCLE`, `linearShearCLE`, `cotangentLiftCLE` : Sp as CLEs
+- `phaseGradient`, `hamiltonianVectorField_eq_phaseRotation_phaseGradient`
+- `poissonBracket_pullback_isLinearSymplectic_CLE` : Sp CLE Poisson under DifferentiableAt
 
 ## iii. Table of contents
 
@@ -102,10 +109,11 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - F. Nondegeneracy
 - G. Type-2 linear generators and simultaneous isometries
 - H. Type-2 shears and linear shears in Sp
-- I. ContDiff Poisson pullback of the linear shear
+- I. ContDiff / DifferentiableAt Poisson pullback of the linear shear
 - J. Cotangent lifts of configuration equivalences
 - K. Sp inverses for the linear generator family
 - L. Linear Sp generators as continuous linear equivalences
+- M. Sp CLE Poisson pullback via phase gradient / HVF
 
 ## iv. References
 
@@ -721,7 +729,7 @@ lemma type2QuadraticShear_induces_linearShear (B : X →L[ℝ] X)
 
 /-!
 
-## I. ContDiff Poisson pullback of the linear shear
+## I. DifferentiableAt Poisson pullback of the linear shear
 
 -/
 
@@ -778,26 +786,25 @@ lemma gradient_linearShear_q (φ : X → X → ℝ) (B : X →L[ℝ] X)
   · rfl
   · simp [map_neg, sub_eq_add_neg, add_comm]
 
-/-- Poisson pullback under the linear shear for `ContDiff ℝ 1` observables. -/
+/-- Poisson pullback under the linear shear for jointly Fréchet-differentiable observables.
+Weaker than the former `ContDiff ℝ 1` gate: only `DifferentiableAt` of each uncurry at the
+image point is required. -/
 lemma poissonBracket_pullback_linearShear (B : X →L[ℝ] X)
     (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (p q : X)
-    (f g : X → X → ℝ) (hf : ContDiff ℝ 1 (Function.uncurry f))
-    (hg : ContDiff ℝ 1 (Function.uncurry g)) :
+    (f g : X → X → ℝ)
+    (hf : DifferentiableAt ℝ (Function.uncurry f) (p - B q, q))
+    (hg : DifferentiableAt ℝ (Function.uncurry g) (p - B q, q)) :
     poissonBracket (fun p' q' => f (p' - B q') q') (fun p' q' => g (p' - B q') q') p q =
       poissonBracket f g (p - B q) q := by
   unfold poissonBracket
-  have hdiff_f : DifferentiableAt ℝ (Function.uncurry f) (p - B q, q) :=
-    hf.differentiable_one.differentiableAt
-  have hdiff_g : DifferentiableAt ℝ (Function.uncurry g) (p - B q, q) :=
-    hg.differentiable_one.differentiableAt
   have hpF : gradient (fun p' => f (p' - B q) q) p =
       gradient (fun m => f m q) (p - B q) := by
     simpa [sub_eq_add_neg] using gradient_comp_add_const (fun m => f m q) p (-B q)
   have hpG : gradient (fun p' => g (p' - B q) q) p =
       gradient (fun m => g m q) (p - B q) := by
     simpa [sub_eq_add_neg] using gradient_comp_add_const (fun m => g m q) p (-B q)
-  have hqF := gradient_linearShear_q f B hB p q hdiff_f
-  have hqG := gradient_linearShear_q g B hB p q hdiff_g
+  have hqF := gradient_linearShear_q f B hB p q hf
+  have hqG := gradient_linearShear_q g B hB p q hg
   simp only [hpF, hpG, hqF, hqG, inner_sub_left, inner_sub_right]
   have hsym : ⟪B (gradient (fun p' => f p' q) (p - B q)),
         gradient (fun p' => g p' q) (p - B q)⟫_ℝ =
@@ -806,6 +813,16 @@ lemma poissonBracket_pullback_linearShear (B : X →L[ℝ] X)
     hB.apply_clm _ _
   rw [hsym]
   ring
+
+/-- ContDiff-1 special case of `poissonBracket_pullback_linearShear`. -/
+lemma poissonBracket_pullback_linearShear_contDiff (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (p q : X)
+    (f g : X → X → ℝ) (hf : ContDiff ℝ 1 (Function.uncurry f))
+    (hg : ContDiff ℝ 1 (Function.uncurry g)) :
+    poissonBracket (fun p' q' => f (p' - B q') q') (fun p' q' => g (p' - B q') q') p q =
+      poissonBracket f g (p - B q) q :=
+  poissonBracket_pullback_linearShear B hB p q f g
+    hf.differentiable_one.differentiableAt hg.differentiable_one.differentiableAt
 
 /-- `linearShearCLM B` and `linearShearCLM (-B)` are mutual inverses. -/
 lemma linearShearCLM_comp_neg (B : X →L[ℝ] X) (v : X × X) :
@@ -1218,5 +1235,170 @@ lemma isLinearSymplectic_CLE_comp (e₁ e₂ : (X × X) ≃L[ℝ] (X × X))
     IsLinearSymplectic (e₁.trans e₂).toContinuousLinearMap := by
   change IsLinearSymplectic (e₂.toContinuousLinearMap.comp e₁.toContinuousLinearMap)
   exact isLinearSymplectic_comp h₂ h₁
+
+/-!
+
+## M. Sp CLE Poisson pullback via phase gradient / HVF
+
+The phase-space gradient packages the two partial Riesz gradients. The Hamiltonian vector
+field is the 90° phase rotation of that pair: `X_H = J ∇H` with `J = phaseRotation`. For an
+Sp continuous linear equivalence `L`, jointly Fréchet-differentiable observables satisfy
+`ω(X_H, z) = −dH(z)` and therefore `X_{H∘L} = L⁻¹ ∘ X_H ∘ L`, which pulls Poisson brackets
+back. Specialising to `linearShearCLE` recovers the DifferentiableAt shear CT of §I by the
+abstract Sp path.
+
+-/
+
+/-- Phase-space gradient: the pair `(∇_p H, ∇_q H)` of partial Riesz gradients. -/
+def phaseGradient (H : X → X → ℝ) (p q : X) : X × X :=
+  (gradient (fun p' => H p' q) p, gradient (fun q' => H p q') q)
+
+/-- `X_H = phaseRotation (phaseGradient H)`: the HVF is the 90° rotation of the phase gradient. -/
+lemma hamiltonianVectorField_eq_phaseRotation_phaseGradient (H : X → X → ℝ) (p q : X) :
+    hamiltonianVectorField H p q = phaseRotation (phaseGradient H p q) :=
+  rfl
+
+/-- Under joint Fréchet differentiability, `ω(X_H, z) = −(fderiv (uncurry H) z)`. -/
+lemma canonicalSymplectic_hamiltonianVectorField_eq_neg_fderiv
+    (H : X → X → ℝ) (p q : X)
+    (hH : DifferentiableAt ℝ (Function.uncurry H) (p, q)) (z : X × X) :
+    canonicalSymplectic (hamiltonianVectorField H p q) z =
+      -(fderiv ℝ (Function.uncurry H) (p, q) z) := by
+  have hfd := fderiv_uncurry H (p, q) z hH
+  unfold hamiltonianVectorField canonicalSymplectic
+  simp only [inner_neg_left]
+  -- Goal: -⟪∇q, z.2⟫ - ⟪z.1, ∇p⟫ = -(⟪∇p, z.1⟫ + ⟪∇q, z.2⟫)
+  have hrewrite :
+      fderiv ℝ (Function.uncurry H) (p, q) z =
+        ⟪gradient (fun p' => H p' q) p, z.1⟫_ℝ +
+          ⟪gradient (fun q' => H p q') q, z.2⟫_ℝ := by
+    -- `fderiv_uncurry` is stated with `↿H`; align with `Function.uncurry`.
+    change (fderiv ℝ (↿H) (p, q)) z =
+        ⟪gradient (fun p' => H p' q) p, z.1⟫_ℝ +
+          ⟪gradient (fun q' => H p q') q, z.2⟫_ℝ
+    rw [hfd]
+    simp only [gradient, toDual_symm_apply]
+  rw [hrewrite, real_inner_comm z.1]
+  ring
+
+/-- Symm of an Sp CLE is Sp (right inverse of Sp is Sp). -/
+lemma isLinearSymplectic_CLE_symm (L : (X × X) ≃L[ℝ] (X × X))
+    (hL : IsLinearSymplectic L.toContinuousLinearMap) :
+    IsLinearSymplectic L.symm.toContinuousLinearMap :=
+  isLinearSymplectic_of_right_inverse hL <| by
+    apply ContinuousLinearMap.ext
+    intro v
+    exact L.apply_symm_apply v
+
+/-- For Sp `L`, `ω(Lv, w) = ω(v, L.symm w)`. -/
+lemma canonicalSymplectic_CLE_apply_left (L : (X × X) ≃L[ℝ] (X × X))
+    (hL : IsLinearSymplectic L.toContinuousLinearMap) (v w : X × X) :
+    canonicalSymplectic (L v) w = canonicalSymplectic v (L.symm w) := by
+  have hSp := hL v (L.symm w)
+  -- ω(Lv, L(L.symm w)) = ω(v, L.symm w)
+  simpa [ContinuousLinearEquiv.apply_symm_apply] using hSp
+
+/-- Pullback of the Hamiltonian vector field under an Sp CLE, at a joint-Fréchet point:
+`X_{H∘L}(x) = L.symm (X_H (L x))`. -/
+lemma hamiltonianVectorField_comp_isLinearSymplectic_CLE
+    (L : (X × X) ≃L[ℝ] (X × X))
+    (hL : IsLinearSymplectic L.toContinuousLinearMap)
+    (H : X → X → ℝ) (p q : X)
+    (hH : DifferentiableAt ℝ (Function.uncurry H) (L (p, q))) :
+    hamiltonianVectorField (fun p' q' => H (L (p', q')).1 (L (p', q')).2) p q =
+      L.symm (hamiltonianVectorField H (L (p, q)).1 (L (p, q)).2) := by
+  set Hpull : X → X → ℝ := fun p' q' => H (L (p', q')).1 (L (p', q')).2
+  have huncurry : Function.uncurry Hpull = Function.uncurry H ∘ (fun z : X × X => L z) := by
+    funext z; rfl
+  have hHpull : DifferentiableAt ℝ (Function.uncurry Hpull) (p, q) := by
+    rw [huncurry]
+    exact DifferentiableAt.comp (x := (p, q)) hH
+      (L : (X × X) →L[ℝ] (X × X)).differentiableAt
+  -- Show L (X_Hpull) = X_H ∘ L by ω-nondegeneracy, using ω(X_H, z) = −dH(z).
+  have hL_apply :
+      L (hamiltonianVectorField Hpull p q) =
+        hamiltonianVectorField H (L (p, q)).1 (L (p, q)).2 := by
+    refine eq_of_sub_eq_zero (canonicalSymplectic_nondegenerate _ fun v => ?_)
+    have hleft := canonicalSymplectic_CLE_apply_left L hL
+      (hamiltonianVectorField Hpull p q) v
+    have hpull :=
+      canonicalSymplectic_hamiltonianVectorField_eq_neg_fderiv Hpull p q hHpull (L.symm v)
+    have horig :=
+      canonicalSymplectic_hamiltonianVectorField_eq_neg_fderiv H
+        (L (p, q)).1 (L (p, q)).2 hH v
+    have hchain :
+        fderiv ℝ (Function.uncurry Hpull) (p, q) (L.symm v) =
+          fderiv ℝ (Function.uncurry H) (L (p, q)) v := by
+      have hcomp :
+          HasFDerivAt (Function.uncurry H ∘ fun z : X × X => (L : X × X → X × X) z)
+            ((fderiv ℝ (Function.uncurry H) (L (p, q))).comp
+              (L : (X × X) →L[ℝ] (X × X))) (p, q) :=
+        hH.hasFDerivAt.comp (p, q) L.hasFDerivAt
+      have heq : Function.uncurry Hpull =
+          Function.uncurry H ∘ fun z : X × X => (L : X × X → X × X) z := huncurry
+      rw [heq, hcomp.fderiv, ContinuousLinearMap.comp_apply]
+      simp [L.apply_symm_apply]
+    have hEq :
+        canonicalSymplectic (L (hamiltonianVectorField Hpull p q)) v =
+          canonicalSymplectic
+            (hamiltonianVectorField H (L (p, q)).1 (L (p, q)).2) v := by
+      calc
+        canonicalSymplectic (L (hamiltonianVectorField Hpull p q)) v
+            = canonicalSymplectic (hamiltonianVectorField Hpull p q) (L.symm v) := hleft
+        _ = -(fderiv ℝ (Function.uncurry Hpull) (p, q) (L.symm v)) := hpull
+        _ = -(fderiv ℝ (Function.uncurry H) (L (p, q)) v) := by rw [hchain]
+        _ = canonicalSymplectic
+              (hamiltonianVectorField H (L (p, q)).1 (L (p, q)).2) v := horig.symm
+    -- ω(u − w, v) = ω(u, v) − ω(w, v)
+    simp only [sub_eq_add_neg]
+    rw [canonicalSymplectic_add_left, ← neg_one_smul (R := ℝ),
+      canonicalSymplectic_smul_left, hEq]
+    ring
+  -- Apply L.symm to both sides.
+  have h := congrArg (fun w : X × X => L.symm w) hL_apply
+  simpa [ContinuousLinearEquiv.symm_apply_apply] using h
+
+/-- Sp continuous linear equivalences pull Poisson brackets back at jointly Fréchet points. -/
+lemma poissonBracket_pullback_isLinearSymplectic_CLE
+    (L : (X × X) ≃L[ℝ] (X × X))
+    (hL : IsLinearSymplectic L.toContinuousLinearMap)
+    (p q : X) (f g : X → X → ℝ)
+    (hf : DifferentiableAt ℝ (Function.uncurry f) (L (p, q)))
+    (hg : DifferentiableAt ℝ (Function.uncurry g) (L (p, q))) :
+    poissonBracket (fun p' q' => f (L (p', q')).1 (L (p', q')).2)
+      (fun p' q' => g (L (p', q')).1 (L (p', q')).2) p q =
+      poissonBracket f g (L (p, q)).1 (L (p, q)).2 := by
+  have hsymm := isLinearSymplectic_CLE_symm L hL
+  rw [poissonBracket_eq_neg_canonicalSymplectic,
+    poissonBracket_eq_neg_canonicalSymplectic]
+  have hfL := hamiltonianVectorField_comp_isLinearSymplectic_CLE L hL f p q hf
+  have hgL := hamiltonianVectorField_comp_isLinearSymplectic_CLE L hL g p q hg
+  simp only [hfL, hgL]
+  -- −ω(L.symm X_f, L.symm X_g) = −ω(X_f, X_g) since L.symm is Sp
+  exact congrArg Neg.neg
+    (hsymm (hamiltonianVectorField f (L (p, q)).1 (L (p, q)).2)
+      (hamiltonianVectorField g (L (p, q)).1 (L (p, q)).2))
+
+/-- Shear Poisson pullback via the abstract Sp CLE path (`linearShearCLE`). -/
+lemma poissonBracket_pullback_linearShear_of_CLE (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (p q : X)
+    (f g : X → X → ℝ)
+    (hf : DifferentiableAt ℝ (Function.uncurry f) (p - B q, q))
+    (hg : DifferentiableAt ℝ (Function.uncurry g) (p - B q, q)) :
+    poissonBracket (fun p' q' => f (p' - B q') q') (fun p' q' => g (p' - B q') q') p q =
+      poissonBracket f g (p - B q) q := by
+  have hL : IsLinearSymplectic (linearShearCLE (X := X) B).toContinuousLinearMap :=
+    isLinearSymplectic_linearShearCLE B hB
+  have himg : (linearShearCLE (X := X) B) (p, q) = (p - B q, q) := by
+    simp [linearShearCLE_apply]
+  -- Rewrite DifferentiableAt hypotheses at L(p,q)
+  have hf' : DifferentiableAt ℝ (Function.uncurry f)
+      ((linearShearCLE (X := X) B) (p, q)) := by simpa [himg] using hf
+  have hg' : DifferentiableAt ℝ (Function.uncurry g)
+      ((linearShearCLE (X := X) B) (p, q)) := by simpa [himg] using hg
+  have h := poissonBracket_pullback_isLinearSymplectic_CLE
+    (linearShearCLE (X := X) B) hL p q f g hf' hg'
+  -- Simplify L(p',q') = (p'-B q', q') on both sides
+  simpa [linearShearCLE_apply, himg] using h
 
 end ClassicalMechanics
