@@ -7,6 +7,7 @@ module
 
 public import Physlib.ClassicalMechanics.HamiltonianMechanics.PoissonBracket
 public import Mathlib.Analysis.InnerProductSpace.LinearMap
+public import Mathlib.Analysis.InnerProductSpace.Symmetric
 /-!
 
 # Canonical symplectic form and Poisson structure
@@ -39,6 +40,12 @@ generating function `S(q, P) = ⟪P, q⟫` recovers the identity transformation 
 (`A` a linear isometry equivalence) are linear-symplectic and Poisson. Linear maps that
 pull `ω` back to itself compose, giving the linear symplectic (Sp) layer in coordinates.
 
+Type-2 shears close the next Sp generator: `S(q, P) = ⟪P, q⟫ + W(q)` yields
+`p = P + ∇W(q)` and `Q = q`, hence `(p, q) ↦ (p − ∇W(q), q)`. For the quadratic
+potential `W(q) = ½⟪B q, q⟫` with `B` symmetric, this is the linear shear
+`(p, q) ↦ (p − B q, q)`, which preserves `ω`. (Poisson pullback of the coupled shear is
+deferred: the q-chain rule needs joint differentiability of observables.)
+
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
 imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
@@ -61,6 +68,8 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - `simultaneousIsometryCLM`, `isLinearSymplectic_simultaneousIsometry`,
   `preservesPoissonBracket_simultaneousIsometry`
 - `canonicalSymplectic_nondegenerate` : `ω` is nondegenerate (Hilbert Riesz)
+- `type2ShearGenerating` : `S=⟪P,q⟫+W(q)` with `∇_q S = P+∇W`, `∇_P S = q`
+- `type2QuadraticPotential`, `linearShearCLM`, `isLinearSymplectic_linearShear`
 
 ## iii. Table of contents
 
@@ -71,6 +80,7 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - E. Scaling symplectic maps and the type-2 identity generator
 - F. Nondegeneracy
 - G. Type-2 linear generators and simultaneous isometries
+- H. Type-2 shears and linear shears in Sp
 
 ## iv. References
 
@@ -570,5 +580,117 @@ lemma preservesPoissonBracket_simultaneousIsometry (A : X ≃ₗᵢ[ℝ] X) (p q
     gradient_comp_linearIsometryEquiv (fun p' => g p' (A q)) A p
   simp only [hqF, hqG, hpF, hpG]
   rw [A.symm.inner_map_map, A.symm.inner_map_map]
+
+/-!
+
+## H. Type-2 shears and linear shears in Sp
+
+-/
+
+/-- Type-2 shear generating function: `S(q, P) = ⟪P, q⟫ + W(q)`. -/
+def type2ShearGenerating (W : X → ℝ) (q P : X) : ℝ :=
+  ⟪P, q⟫_ℝ + W q
+
+/-- Type-2 relation `p = ∇_q S` under `HasGradientAt W`:
+`HasGradientAt (S(·,P)) (P + w)`. -/
+lemma hasGradientAt_type2ShearGenerating_q (W : X → ℝ) (w : X) (q P : X)
+    (hW : HasGradientAt W w q) :
+    HasGradientAt (fun q' => type2ShearGenerating W q' P) (P + w) q := by
+  simpa [type2ShearGenerating] using (hasGradientAt_inner_left P q).add hW
+
+/-- When `W` is differentiable at `q`, `∇_q S = P + ∇W`. -/
+lemma type2ShearGenerating_grad_q (W : X → ℝ) (q P : X) (hW : DifferentiableAt ℝ W q) :
+    gradient (fun q' => type2ShearGenerating W q' P) q = P + gradient W q :=
+  (hasGradientAt_type2ShearGenerating_q W (gradient W q) q P
+    hW.hasFDerivAt.hasGradientAt).gradient
+
+/-- Type-2 relation `Q = ∇_P S`: `∇_P S(q, ·) = q` (independent of `W`). -/
+lemma type2ShearGenerating_grad_P (W : X → ℝ) (q P : X) :
+    gradient (fun P' => type2ShearGenerating W q P') P = q := by
+  have hWconst : HasGradientAt (fun _ : X => W q) (0 : X) P := hasGradientAt_const P (W q)
+  have h : HasGradientAt (fun P' => type2ShearGenerating W q P') q P := by
+    simpa [type2ShearGenerating, add_zero] using (hasGradientAt_inner_right q P).add hWconst
+  exact h.gradient
+
+/-- The type-2 shear induces `p = P + ∇W(q)` and `Q = q` when `W` is differentiable. -/
+lemma type2ShearGenerating_induces_shear (W : X → ℝ) (q P : X) (hW : DifferentiableAt ℝ W q) :
+    gradient (fun q' => type2ShearGenerating W q' P) q = P + gradient W q ∧
+      gradient (fun P' => type2ShearGenerating W q P') P = q :=
+  ⟨type2ShearGenerating_grad_q W q P hW, type2ShearGenerating_grad_P W q P⟩
+
+/-- Identity generator is the shear generator at `W = 0`. -/
+lemma type2IdentityGenerating_eq_shear_zero :
+    type2IdentityGenerating (X := X) = type2ShearGenerating (fun _ => (0 : ℝ)) := by
+  funext q P
+  simp [type2IdentityGenerating, type2ShearGenerating]
+
+/-- Quadratic potential `W(q) = ½⟪B q, q⟫` for a continuous linear map `B`. -/
+def type2QuadraticPotential (B : X →L[ℝ] X) (q : X) : ℝ :=
+  (1 / 2 : ℝ) * ⟪B q, q⟫_ℝ
+
+/-- For symmetric `B`, `∇ (½⟪B ·, ·⟫) = B`. -/
+lemma type2QuadraticPotential_grad (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (q : X) :
+    gradient (type2QuadraticPotential B) q = B q := by
+  have hfull : HasFDerivAt (fun y : X => ⟪B y, y⟫_ℝ)
+      ((fderivInnerCLM ℝ (B q, q)).comp (B.prod (ContinuousLinearMap.id ℝ X))) q :=
+    B.hasFDerivAt.inner (𝕜 := ℝ) (hasFDerivAt_id q)
+  have hhalf : HasFDerivAt (fun y : X => (1 / 2 : ℝ) * ⟪B y, y⟫_ℝ)
+      ((1 / 2 : ℝ) • (fderivInnerCLM ℝ (B q, q)).comp (B.prod (ContinuousLinearMap.id ℝ X))) q :=
+    hfull.const_smul (1 / 2 : ℝ)
+  have hgrad : HasGradientAt (type2QuadraticPotential B)
+      ((InnerProductSpace.toDual ℝ X).symm ((InnerProductSpace.toDual ℝ X) (B q))) q := by
+    refine (show HasFDerivAt (type2QuadraticPotential B)
+        ((InnerProductSpace.toDual ℝ X) (B q)) q from ?_).hasGradientAt
+    convert hhalf using 1
+    · funext y; rfl
+    · ext v
+      -- Goal: toDual(Bq) v = (1/2) * (⟪Bq,v⟫ + ⟪Bv,q⟫)
+      have hs : ⟪B v, q⟫_ℝ = ⟪v, B q⟫_ℝ := hB.apply_clm v q
+      simp only [smul_apply, ContinuousLinearMap.comp_apply, ContinuousLinearMap.prod_apply,
+        ContinuousLinearMap.id_apply, fderivInnerCLM_apply, hs]
+      -- LHS after convert orientation may be toDual(Bq) v; RHS is (1/2)(⟪Bq,v⟫+⟪v,Bq⟫)
+      rw [InnerProductSpace.toDual_apply_apply, real_inner_comm (B q) v]
+      ring
+  simpa using hgrad.gradient
+
+/-- Linear shear `(p, q) ↦ (p − B q, q)` as a continuous linear map. -/
+noncomputable def linearShearCLM (B : X →L[ℝ] X) : (X × X) →L[ℝ] (X × X) :=
+  ContinuousLinearMap.prod
+    (ContinuousLinearMap.fst ℝ X X - B.comp (ContinuousLinearMap.snd ℝ X X))
+    (ContinuousLinearMap.snd ℝ X X)
+
+@[simp] lemma linearShearCLM_apply (B : X →L[ℝ] X) (v : X × X) :
+    linearShearCLM B v = (v.1 - B v.2, v.2) :=
+  rfl
+
+/-- For symmetric `B`, the linear shear preserves the canonical symplectic form. -/
+lemma isLinearSymplectic_linearShear (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) :
+    IsLinearSymplectic (X := X) (linearShearCLM B) := by
+  intro v w
+  simp only [linearShearCLM_apply, canonicalSymplectic, inner_sub_left]
+  rw [hB.apply_clm v.2 w.2, real_inner_comm (B w.2) v.2]
+  ring
+
+/-- Quadratic type-2 shear `S(q,P) = ⟪P,q⟫ + ½⟪B q, q⟫` induces the linear shear
+`(P, Q) = (p − B q, q)` when `B` is symmetric. -/
+lemma type2QuadraticShear_induces_linearShear (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (q P : X) :
+    gradient (fun q' => type2ShearGenerating (type2QuadraticPotential B) q' P) q =
+        P + B q ∧
+      gradient (fun P' => type2ShearGenerating (type2QuadraticPotential B) q P') P = q ∧
+      linearShearCLM B (P + B q, q) = (P, q) := by
+  refine ⟨?_, type2ShearGenerating_grad_P _ q P, ?_⟩
+  · have hW : DifferentiableAt ℝ (type2QuadraticPotential B) q := by
+      -- Continuous linear quadratic forms are C∞; use the gradient lemma's fderiv path.
+      have := type2QuadraticPotential_grad B hB q
+      -- Differentiability: `HasGradientAt` of the potential.
+      have hfull : HasFDerivAt (fun y : X => ⟪B y, y⟫_ℝ)
+          ((fderivInnerCLM ℝ (B q, q)).comp (B.prod (ContinuousLinearMap.id ℝ X))) q :=
+        B.hasFDerivAt.inner (𝕜 := ℝ) (hasFDerivAt_id q)
+      exact (hfull.const_smul (1 / 2 : ℝ)).differentiableAt
+    rw [type2ShearGenerating_grad_q _ q P hW, type2QuadraticPotential_grad B hB q]
+  · simp [linearShearCLM_apply]
 
 end ClassicalMechanics
