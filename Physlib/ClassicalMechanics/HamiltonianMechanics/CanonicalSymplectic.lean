@@ -43,8 +43,8 @@ pull `ω` back to itself compose, giving the linear symplectic (Sp) layer in coo
 Type-2 shears close the next Sp generator: `S(q, P) = ⟪P, q⟫ + W(q)` yields
 `p = P + ∇W(q)` and `Q = q`, hence `(p, q) ↦ (p − ∇W(q), q)`. For the quadratic
 potential `W(q) = ½⟪B q, q⟫` with `B` symmetric, this is the linear shear
-`(p, q) ↦ (p − B q, q)`, which preserves `ω`. (Poisson pullback of the coupled shear is
-deferred: the q-chain rule needs joint differentiability of observables.)
+`(p, q) ↦ (p − B q, q)`, which preserves `ω`. For `ContDiff ℝ 1` observables the shear
+pulls Poisson brackets back (joint differentiability unlocks the coupled q-chain rule).
 
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
@@ -70,6 +70,7 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - `canonicalSymplectic_nondegenerate` : `ω` is nondegenerate (Hilbert Riesz)
 - `type2ShearGenerating` : `S=⟪P,q⟫+W(q)` with `∇_q S = P+∇W`, `∇_P S = q`
 - `type2QuadraticPotential`, `linearShearCLM`, `isLinearSymplectic_linearShear`
+- `gradient_linearShear_q`, `poissonBracket_pullback_linearShear` : ContDiff-1 shear CT
 
 ## iii. Table of contents
 
@@ -81,6 +82,7 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - F. Nondegeneracy
 - G. Type-2 linear generators and simultaneous isometries
 - H. Type-2 shears and linear shears in Sp
+- I. ContDiff Poisson pullback of the linear shear
 
 ## iv. References
 
@@ -692,5 +694,116 @@ lemma type2QuadraticShear_induces_linearShear (B : X →L[ℝ] X)
       exact (hfull.const_smul (1 / 2 : ℝ)).differentiableAt
     rw [type2ShearGenerating_grad_q _ q P hW, type2QuadraticPotential_grad B hB q]
   · simp [linearShearCLM_apply]
+
+/-!
+
+## I. ContDiff Poisson pullback of the linear shear
+
+-/
+
+/-- Chain rule for the q-gradient of a shear pullback under joint differentiability:
+`∇_q (φ(p−B q', q')) = ∂q φ − B (∂p φ)` at `(p−B q, q)` when `B` is symmetric. -/
+lemma gradient_linearShear_q (φ : X → X → ℝ) (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (p q : X)
+    (hφ : DifferentiableAt ℝ (Function.uncurry φ) (p - B q, q)) :
+    gradient (fun q' => φ (p - B q') q') q =
+      gradient (fun q' => φ (p - B q) q') q -
+        B (gradient (fun p' => φ p' q) (p - B q)) := by
+  set M : X → X × X := fun q' => (p - B q', q') with hMdef
+  set M' : X →L[ℝ] X × X := (-B).prod (ContinuousLinearMap.id ℝ X)
+  have hfun : (fun q' => φ (p - B q') q') = Function.uncurry φ ∘ M := by
+    funext x; rfl
+  have hM : HasFDerivAt M M' q := by
+    have hfst : HasFDerivAt (fun q' : X => p - B q') (-B) q := by
+      convert (hasFDerivAt_const (c := p) q).sub B.hasFDerivAt
+      ext x; simp
+    exact hfst.prodMk (hasFDerivAt_id q)
+  have hφM : HasFDerivAt (Function.uncurry φ)
+      (fderiv ℝ (Function.uncurry φ) (M q)) (M q) := by
+    convert hφ.hasFDerivAt
+  have hcomp : HasFDerivAt (Function.uncurry φ ∘ M)
+      ((fderiv ℝ (Function.uncurry φ) (M q)).comp M') q :=
+    hφM.comp q hM
+  refine ext_inner_right (𝕜 := ℝ) fun v => ?_
+  have hMq : M q = (p - B q, q) := by simp [M]
+  have hM'v : M' v = (-B v, v) := rfl
+  have hsym : ⟪B (gradient (fun p' => φ p' q) (p - B q)), v⟫_ℝ =
+      ⟪gradient (fun p' => φ p' q) (p - B q), B v⟫_ℝ :=
+    hB.apply_clm _ v
+  -- Left: ⟪∇ pullback, v⟫ = (fderiv (uncurry ∘ M) q) v = fderiv(uncurry)(M q) (M' v)
+  have hL : ⟪gradient (fun q' => φ (p - B q') q') q, v⟫_ℝ =
+      (fderiv ℝ (Function.uncurry φ) (M q)) (M' v) := by
+    simp only [gradient, toDual_symm_apply, hfun, hcomp.fderiv, ContinuousLinearMap.comp_apply]
+  -- Right: ⟪∂q − B ∂p, v⟫ = ⟪∂q, v⟫ − ⟪∂p, B v⟫
+  have hR : ⟪gradient (fun q' => φ (p - B q) q') q -
+        B (gradient (fun p' => φ p' q) (p - B q)), v⟫_ℝ =
+      (fderiv ℝ (fun x => φ (p - B q) x) q) v -
+        (fderiv ℝ (fun x => φ x q) (p - B q)) (B v) := by
+    simp only [inner_sub_left]
+    congr 1
+    · simp only [gradient, toDual_symm_apply]
+    · -- ⟪B (∇∂p), v⟫ = ⟪∇∂p, B v⟫ = (fderiv ∂p)(B v)
+      rw [hsym]
+      simp only [gradient, toDual_symm_apply]
+
+  -- Bridge via fderiv_uncurry (notation ↿φ = Function.uncurry φ)
+  have hfd := fderiv_uncurry φ (p - B q, q) (-B v, v) hφ
+  rw [hL, hR, hM'v, hMq]
+  -- Align Function.uncurry with ↿; rewrite `∂p(-Bv) = -∂p(Bv)`
+  convert hfd using 1
+  · rfl
+  · simp [map_neg, sub_eq_add_neg, add_comm]
+
+/-- Poisson pullback under the linear shear for `ContDiff ℝ 1` observables. -/
+lemma poissonBracket_pullback_linearShear (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (p q : X)
+    (f g : X → X → ℝ) (hf : ContDiff ℝ 1 (Function.uncurry f))
+    (hg : ContDiff ℝ 1 (Function.uncurry g)) :
+    poissonBracket (fun p' q' => f (p' - B q') q') (fun p' q' => g (p' - B q') q') p q =
+      poissonBracket f g (p - B q) q := by
+  unfold poissonBracket
+  have hdiff_f : DifferentiableAt ℝ (Function.uncurry f) (p - B q, q) :=
+    hf.differentiable_one.differentiableAt
+  have hdiff_g : DifferentiableAt ℝ (Function.uncurry g) (p - B q, q) :=
+    hg.differentiable_one.differentiableAt
+  have hpF : gradient (fun p' => f (p' - B q) q) p =
+      gradient (fun m => f m q) (p - B q) := by
+    simpa [sub_eq_add_neg] using gradient_comp_add_const (fun m => f m q) p (-B q)
+  have hpG : gradient (fun p' => g (p' - B q) q) p =
+      gradient (fun m => g m q) (p - B q) := by
+    simpa [sub_eq_add_neg] using gradient_comp_add_const (fun m => g m q) p (-B q)
+  have hqF := gradient_linearShear_q f B hB p q hdiff_f
+  have hqG := gradient_linearShear_q g B hB p q hdiff_g
+  simp only [hpF, hpG, hqF, hqG, inner_sub_left, inner_sub_right]
+  have hsym : ⟪B (gradient (fun p' => f p' q) (p - B q)),
+        gradient (fun p' => g p' q) (p - B q)⟫_ℝ =
+      ⟪gradient (fun p' => f p' q) (p - B q),
+        B (gradient (fun p' => g p' q) (p - B q))⟫_ℝ :=
+    hB.apply_clm _ _
+  rw [hsym]
+  ring
+
+/-- `linearShearCLM B` and `linearShearCLM (-B)` are mutual inverses. -/
+lemma linearShearCLM_comp_neg (B : X →L[ℝ] X) (v : X × X) :
+    linearShearCLM (-B) (linearShearCLM B v) = v := by
+  ext <;> simp [linearShearCLM_apply, sub_eq_add_neg, add_assoc, add_zero]
+
+lemma linearShearCLM_neg_comp (B : X →L[ℝ] X) (v : X × X) :
+    linearShearCLM B (linearShearCLM (-B) v) = v := by
+  ext <;> simp [linearShearCLM_apply, sub_eq_add_neg, add_assoc, add_zero]
+
+
+
+/-- Negating a symmetric operator preserves symmetry. -/
+lemma isSymmetric_neg (B : X →L[ℝ] X) (hB : (B : X →ₗ[ℝ] X).IsSymmetric) :
+    ((-B : X →L[ℝ] X) : X →ₗ[ℝ] X).IsSymmetric := by
+  intro x y
+  simpa [neg_apply, inner_neg_left, inner_neg_right] using congrArg Neg.neg (hB.apply_clm x y)
+
+/-- The inverse shear `linearShearCLM (-B)` is linear-symplectic when `B` is symmetric. -/
+lemma isLinearSymplectic_linearShear_neg (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) :
+    IsLinearSymplectic (X := X) (linearShearCLM (-B)) :=
+  isLinearSymplectic_linearShear (-B) (isSymmetric_neg B hB)
 
 end ClassicalMechanics
