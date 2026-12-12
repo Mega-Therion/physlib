@@ -37,7 +37,8 @@ linear symplectic (Sp) layer in coordinates.
 
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
-imported here.
+imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
+`PhyslibAlpha.ClassicalMechanics.MomentMap.CanonicalBridge`.
 
 ## ii. Key results
 
@@ -52,6 +53,7 @@ imported here.
 - `phaseRotation`, `isLinearSymplectic_phaseRotation`, `preservesPoissonBracket_phaseRotation`
 - `scalingCLM`, `isLinearSymplectic_scaling`, `preservesPoissonBracket_scaling`
 - `type2IdentityGenerating` : `S(q,P)=⟪P,q⟫` with `∇_q S = P`, `∇_P S = q`
+- `canonicalSymplectic_nondegenerate` : `ω` is nondegenerate (Hilbert Riesz)
 
 ## iii. Table of contents
 
@@ -60,6 +62,7 @@ imported here.
 - C. Canonical transformations (Poisson pullback)
 - D. Linear symplectic maps and the phase rotation
 - E. Scaling symplectic maps and the type-2 identity generator
+- F. Nondegeneracy
 
 ## iv. References
 
@@ -123,6 +126,8 @@ lemma canonicalSymplectic_smul_right (c : ℝ) (v w : X × X) :
     canonicalSymplectic v (c • w) = c * canonicalSymplectic v w := by
   simp [canonicalSymplectic, real_inner_smul_left, real_inner_smul_right]
   ring
+
+/-! Nondegeneracy is deferred to §F so the bilinear lemmas stay together. -/
 
 /-!
 
@@ -416,5 +421,34 @@ lemma type2IdentityGenerating_induces_id (q P : X) :
     gradient (fun q' => type2IdentityGenerating q' P) q = P ∧
       gradient (fun P' => type2IdentityGenerating q P') P = q :=
   ⟨type2IdentityGenerating_grad_q q P, type2IdentityGenerating_grad_P q P⟩
+
+/-!
+
+## F. Nondegeneracy
+
+-/
+
+/-- The canonical symplectic form is nondegenerate on the right: if `ω(v, ·) = 0` then `v = 0`.
+Uses Hilbert nondegeneracy of the real inner product (`inner_self_eq_zero`). -/
+lemma canonicalSymplectic_nondegenerate (v : X × X)
+    (h : ∀ w, canonicalSymplectic v w = 0) : v = 0 := by
+  have hp : ⟪v.1, v.1⟫_ℝ = 0 := by
+    have := h (0, v.1)
+    -- ⟨v.1, v.1⟩ - ⟨0, v.2⟩ = ⟨v.1, v.1⟩
+    simpa [canonicalSymplectic, inner_zero_left] using this
+  have hq : ⟪v.2, v.2⟫_ℝ = 0 := by
+    have := h (v.2, 0)
+    -- ⟨v.1, 0⟩ - ⟨v.2, v.2⟩ = -⟨v.2, v.2⟩
+    simp only [canonicalSymplectic, inner_zero_right, zero_sub] at this
+    exact neg_eq_zero.mp this
+  exact Prod.ext (inner_self_eq_zero.mp hp) (inner_self_eq_zero.mp hq)
+
+/-- Left nondegeneracy: if `ω(·, w) = 0` then `w = 0`. -/
+lemma canonicalSymplectic_nondegenerate_left (w : X × X)
+    (h : ∀ v, canonicalSymplectic v w = 0) : w = 0 := by
+  refine canonicalSymplectic_nondegenerate w fun v => ?_
+  have := h v
+  rw [canonicalSymplectic_skew v w, neg_eq_zero] at this
+  exact this
 
 end ClassicalMechanics
