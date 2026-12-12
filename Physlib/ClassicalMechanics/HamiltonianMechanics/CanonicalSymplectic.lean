@@ -9,6 +9,8 @@ public import Physlib.ClassicalMechanics.HamiltonianMechanics.PoissonBracket
 public import Mathlib.Analysis.InnerProductSpace.LinearMap
 public import Mathlib.Analysis.InnerProductSpace.Symmetric
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
+public import Mathlib.Analysis.Calculus.InverseFunctionTheorem.ContDiff
+public import Mathlib.Analysis.Calculus.ContDiff.RCLike
 /-!
 
 # Canonical symplectic form and Poisson structure
@@ -71,7 +73,15 @@ map `(q, P) ↦ (p, Q) = (∇_q S, ∇_P S)` recovers old momentum and new posit
 `(q, P)` chart the Liouville pairing `⟪p, δq⟫ − ⟪P, δQ⟫` equals the differential of the
 gauge `S − ⟪P, Q⟫` whenever `S` is `ContDiff ℝ 2` — the classical exactness criterion that
 type-2 generators induce canonical transformations (Arnold, Ch. 9). Identity, linear, and
-shear generators are the fibre-map specialisations already treated above.
+shear generators are the fibre-map specialisations already treated above. When the fibre
+derivative at a point is a continuous linear equivalence, the inverse-function theorem
+supplies a local C¹ diffeomorphism — the local type-2 ⇒ CT bridge.
+
+The linear Sp maps that admit continuous linear inverses form a group under composition
+(`LinearSymplecticCLE`), the coordinate model of Sp(X×X). Generator CLEs are members.
+The linear shear's Poisson pullback is sealed at the sharp DifferentiableAt gate: the
+unguarded `PreservesPoissonBracket` (∀ observables, no differentiability hypothesis) is
+not the correct statement, because separate partials do not imply joint Fréchet.
 
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
@@ -108,6 +118,9 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - `type2P`, `type2Q`, `type2FibreMap`, `type2Gauge` : general type-2 fibre / gauge
 - `differentiable_type2P`, `differentiable_type2Q` : ContDiff-2 fibre differentiability
 - `type2_liouville_exact` : ContDiff-2 exactness criterion for type-2 CTs
+- `contDiff_type2FibreMap`, `type2FibreLocalHomeomorph` : IFT local C¹ diffeomorphism
+- `IsLinearSymplecticCLE`, `LinearSymplecticCLE` : Sp as a group of CLEs
+- `preservesPoissonBracket_linearShear_differentiableAt` : shear sealed at DifferentiableAt
 
 ## iii. Table of contents
 
@@ -125,6 +138,9 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - L. Linear Sp generators as continuous linear equivalences
 - M. Sp CLE Poisson pullback via phase gradient / HVF
 - N. General type-2 generating functions (Liouville exactness)
+- O. Type-2 fibre IFT (local C¹ diffeomorphism)
+- P. Linear symplectic group of continuous linear equivalences
+- Q. Shear Poisson pullback sealed at DifferentiableAt
 
 ## iv. References
 
@@ -1593,5 +1609,268 @@ lemma type2_liouville_exact (S : X → X → ℝ)
   -- assemble
   rw [hdG, hdS, hdPQ, real_inner_comm δz.2]
   ring
+
+/-!
+
+## O. Type-2 fibre IFT (local C¹ diffeomorphism)
+
+ContDiff-2 of `S` makes the fibre map ContDiff-1. When its Fréchet derivative at a point
+is a continuous linear equivalence, the inverse-function theorem supplies a local C¹
+diffeomorphism — the local type-2 ⇒ CT bridge (Arnold Ch. 9), paired with
+`type2_liouville_exact`.
+
+-/
+
+/-- ContDiff-2 of `uncurry S` makes `type2Q` ContDiff-1. -/
+lemma contDiff_type2Q (S : X → X → ℝ)
+    (hS : ContDiff ℝ 2 (Function.uncurry S)) :
+    ContDiff ℝ 1 (type2Q S) := by
+  have hfderiv : ContDiff ℝ 1 (fderiv ℝ (Function.uncurry S)) :=
+    ContDiff.fderiv_right (m := 1) hS (by norm_num)
+  have hform : type2Q S =
+      fun w => (InnerProductSpace.toDual ℝ X).symm
+        ((fderiv ℝ (Function.uncurry S) w).comp (ContinuousLinearMap.inr ℝ X X)) := by
+    funext w
+    exact type2Q_eq_toDual_fderiv S w (hS.differentiable (by norm_num)).differentiableAt
+  rw [hform]
+  have hcomp : ContDiff ℝ 1
+      (fun w => (fderiv ℝ (Function.uncurry S) w).comp (ContinuousLinearMap.inr ℝ X X)) :=
+    hfderiv.clm_comp contDiff_const
+  exact (InnerProductSpace.toDual ℝ X).symm.toContinuousLinearEquiv.contDiff.comp hcomp
+
+/-- ContDiff-2 of `uncurry S` makes `type2P` ContDiff-1. -/
+lemma contDiff_type2P (S : X → X → ℝ)
+    (hS : ContDiff ℝ 2 (Function.uncurry S)) :
+    ContDiff ℝ 1 (type2P S) := by
+  have hfderiv : ContDiff ℝ 1 (fderiv ℝ (Function.uncurry S)) :=
+    ContDiff.fderiv_right (m := 1) hS (by norm_num)
+  have hform : type2P S =
+      fun w => (InnerProductSpace.toDual ℝ X).symm
+        ((fderiv ℝ (Function.uncurry S) w).comp (ContinuousLinearMap.inl ℝ X X)) := by
+    funext w
+    exact type2P_eq_toDual_fderiv S w (hS.differentiable (by norm_num)).differentiableAt
+  rw [hform]
+  have hcomp : ContDiff ℝ 1
+      (fun w => (fderiv ℝ (Function.uncurry S) w).comp (ContinuousLinearMap.inl ℝ X X)) :=
+    hfderiv.clm_comp contDiff_const
+  exact (InnerProductSpace.toDual ℝ X).symm.toContinuousLinearEquiv.contDiff.comp hcomp
+
+/-- ContDiff-2 of `uncurry S` makes the fibre map ContDiff-1. -/
+lemma contDiff_type2FibreMap (S : X → X → ℝ)
+    (hS : ContDiff ℝ 2 (Function.uncurry S)) :
+    ContDiff ℝ 1 (type2FibreMap S) := by
+  have hP := contDiff_type2P S hS
+  have hQ := contDiff_type2Q S hS
+  have hform : type2FibreMap S = fun w => (type2P S w, type2Q S w) := by
+    funext w; rfl
+  rw [hform]
+  exact hP.prodMk hQ
+
+/-- Inverse-function theorem for a ContDiff-2 type-2 fibre with invertible derivative:
+local C¹ diffeomorphism of the `(q,P)` chart. -/
+noncomputable def type2FibreLocalHomeomorph (S : X → X → ℝ)
+    (hS : ContDiff ℝ 2 (Function.uncurry S)) (z₀ : X × X)
+    (e : (X × X) ≃L[ℝ] (X × X))
+    (he : HasFDerivAt (type2FibreMap S) (e : (X × X) →L[ℝ] (X × X)) z₀) :
+    OpenPartialHomeomorph (X × X) (X × X) :=
+  ((contDiff_type2FibreMap S hS).contDiffAt (x := z₀)).toOpenPartialHomeomorph
+    (type2FibreMap S) he one_ne_zero
+
+lemma type2FibreLocalHomeomorph_coe (S : X → X → ℝ)
+    (hS : ContDiff ℝ 2 (Function.uncurry S)) (z₀ : X × X)
+    (e : (X × X) ≃L[ℝ] (X × X))
+    (he : HasFDerivAt (type2FibreMap S) (e : (X × X) →L[ℝ] (X × X)) z₀) :
+    (type2FibreLocalHomeomorph S hS z₀ e he : (X × X) → (X × X)) = type2FibreMap S :=
+  rfl
+
+lemma mem_type2FibreLocalHomeomorph_source (S : X → X → ℝ)
+    (hS : ContDiff ℝ 2 (Function.uncurry S)) (z₀ : X × X)
+    (e : (X × X) ≃L[ℝ] (X × X))
+    (he : HasFDerivAt (type2FibreMap S) (e : (X × X) →L[ℝ] (X × X)) z₀) :
+    z₀ ∈ (type2FibreLocalHomeomorph S hS z₀ e he).source :=
+  ContDiffAt.mem_toOpenPartialHomeomorph_source _ he one_ne_zero
+
+/-- Identity fibre is globally `Prod.swap`, hence a CLE (invertible everywhere). -/
+lemma type2FibreMap_identity_eq_prodComm :
+    type2FibreMap (fun q P : X => ⟪P, q⟫_ℝ) =
+      ⇑(ContinuousLinearEquiv.prodComm ℝ X X) := by
+  funext z
+  exact type2FibreMap_identity z
+
+lemma hasFDerivAt_type2FibreMap_identity (z₀ : X × X) :
+    HasFDerivAt (type2FibreMap (fun q P : X => ⟪P, q⟫_ℝ))
+      (ContinuousLinearEquiv.prodComm ℝ X X : (X × X) →L[ℝ] (X × X)) z₀ := by
+  rw [type2FibreMap_identity_eq_prodComm]
+  exact (ContinuousLinearEquiv.prodComm ℝ X X).hasFDerivAt
+
+/-- ContDiff of the identity type-2 generator `S(q,P)=⟪P,q⟫`. -/
+lemma contDiff_type2IdentityGenerating :
+    ContDiff ℝ 2 (Function.uncurry fun q P : X => ⟪P, q⟫_ℝ) := by
+  change ContDiff ℝ 2 (fun z : X × X => ⟪z.2, z.1⟫_ℝ)
+  -- ⟪z.2, z.1⟫ = contDiff_inner ∘ (snd, fst)
+  exact contDiff_inner.comp (contDiff_snd.prodMk contDiff_fst)
+
+/-- Identity type-2 fibre as a local homeomorphism via IFT data (globally `Prod.swap`). -/
+noncomputable def type2IdentityFibreLocalHomeomorph (z₀ : X × X) :
+    OpenPartialHomeomorph (X × X) (X × X) :=
+  type2FibreLocalHomeomorph (fun q P => ⟪P, q⟫_ℝ) contDiff_type2IdentityGenerating z₀
+    (ContinuousLinearEquiv.prodComm ℝ X X) (hasFDerivAt_type2FibreMap_identity z₀)
+
+/-- Linear map `(q,P) ↦ (P + B q, q)` on the type-2 fibre chart. -/
+noncomputable def type2LinearShearFibreCLM (B : X →L[ℝ] X) : (X × X) →L[ℝ] (X × X) :=
+  ContinuousLinearMap.prod
+    (ContinuousLinearMap.snd ℝ X X + B.comp (ContinuousLinearMap.fst ℝ X X))
+    (ContinuousLinearMap.fst ℝ X X)
+
+@[simp] lemma type2LinearShearFibreCLM_apply (B : X →L[ℝ] X) (z : X × X) :
+    type2LinearShearFibreCLM B z = (z.2 + B z.1, z.1) :=
+  rfl
+
+/-- Inverse fibre map `(p,q) ↦ (q, p - B q)`. -/
+noncomputable def type2LinearShearFibreCLM_inv (B : X →L[ℝ] X) : (X × X) →L[ℝ] (X × X) :=
+  ContinuousLinearMap.prod
+    (ContinuousLinearMap.snd ℝ X X)
+    (ContinuousLinearMap.fst ℝ X X - B.comp (ContinuousLinearMap.snd ℝ X X))
+
+@[simp] lemma type2LinearShearFibreCLM_inv_apply (B : X →L[ℝ] X) (z : X × X) :
+    type2LinearShearFibreCLM_inv B z = (z.2, z.1 - B z.2) :=
+  rfl
+
+lemma type2LinearShearFibreCLM_left_inv (B : X →L[ℝ] X) (z : X × X) :
+    type2LinearShearFibreCLM_inv B (type2LinearShearFibreCLM B z) = z := by
+  simp [sub_eq_add_neg, add_assoc, add_zero]
+
+lemma type2LinearShearFibreCLM_right_inv (B : X →L[ℝ] X) (z : X × X) :
+    type2LinearShearFibreCLM B (type2LinearShearFibreCLM_inv B z) = z := by
+  simp [sub_eq_add_neg, add_assoc, add_zero]
+
+/-- Linear shear fibre `(q,P) ↦ (P + B q, q)` as a continuous linear equivalence. -/
+noncomputable def type2LinearShearFibreCLE (B : X →L[ℝ] X) :
+    (X × X) ≃L[ℝ] (X × X) :=
+  ContinuousLinearEquiv.equivOfInverse
+    (type2LinearShearFibreCLM B) (type2LinearShearFibreCLM_inv B)
+    (type2LinearShearFibreCLM_left_inv B) (type2LinearShearFibreCLM_right_inv B)
+
+@[simp] lemma type2LinearShearFibreCLE_apply (B : X →L[ℝ] X) (z : X × X) :
+    type2LinearShearFibreCLE B z = (z.2 + B z.1, z.1) := by
+  simp [type2LinearShearFibreCLE, ContinuousLinearEquiv.equivOfInverse_apply]
+
+/-- Differentiability of the quadratic potential (from its known Fréchet derivative). -/
+lemma differentiableAt_type2QuadraticPotential (B : X →L[ℝ] X) (q : X) :
+    DifferentiableAt ℝ (type2QuadraticPotential B) q := by
+  have hfull : HasFDerivAt (fun y : X => ⟪B y, y⟫_ℝ)
+      ((fderivInnerCLM ℝ (B q, q)).comp (B.prod (ContinuousLinearMap.id ℝ X))) q :=
+    B.hasFDerivAt.inner (𝕜 := ℝ) (hasFDerivAt_id q)
+  have hhalf : HasFDerivAt (type2QuadraticPotential B)
+      ((1 / 2 : ℝ) • (fderivInnerCLM ℝ (B q, q)).comp
+        (B.prod (ContinuousLinearMap.id ℝ X))) q := by
+    convert hfull.const_smul (1 / 2 : ℝ) using 1
+    funext y; rfl
+  exact hhalf.differentiableAt
+
+/-- Quadratic type-2 shear fibre equals the linear CLE `(q,P) ↦ (P+Bq, q)`. -/
+lemma type2FibreMap_quadratic_eq_CLE (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (z : X × X) :
+    type2FibreMap (type2ShearGenerating (type2QuadraticPotential B)) z =
+      type2LinearShearFibreCLE B z := by
+  have hshear := type2FibreMap_shear (type2QuadraticPotential B) z
+    (differentiableAt_type2QuadraticPotential B z.1)
+  refine Prod.ext ?_ ?_
+  · have hgrad := type2QuadraticPotential_grad B hB z.1
+    simpa [type2LinearShearFibreCLE, hgrad] using hshear.1
+  · simpa [type2LinearShearFibreCLE] using hshear.2
+
+lemma hasFDerivAt_type2FibreMap_quadratic (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (z₀ : X × X) :
+    HasFDerivAt (type2FibreMap (type2ShearGenerating (type2QuadraticPotential B)))
+      (type2LinearShearFibreCLE B : (X × X) →L[ℝ] (X × X)) z₀ := by
+  have hfun :
+      type2FibreMap (type2ShearGenerating (type2QuadraticPotential B)) =
+        ⇑(type2LinearShearFibreCLE B) := by
+    funext z; exact type2FibreMap_quadratic_eq_CLE B hB z
+  rw [hfun]
+  exact (type2LinearShearFibreCLE B).hasFDerivAt
+
+/-!
+
+## P. Linear symplectic group of continuous linear equivalences
+
+Sp maps that admit continuous linear inverses form a group under composition — the
+coordinate model of the linear symplectic group on `X × X`.
+
+-/
+
+/-- An Sp continuous linear equivalence: underlying CLM pulls `ω` back to itself. -/
+def IsLinearSymplecticCLE (e : (X × X) ≃L[ℝ] (X × X)) : Prop :=
+  IsLinearSymplectic e.toContinuousLinearMap
+
+lemma isLinearSymplecticCLE_refl :
+    IsLinearSymplecticCLE (ContinuousLinearEquiv.refl ℝ (X × X)) :=
+  isLinearSymplectic_id
+
+lemma isLinearSymplecticCLE_trans {e₁ e₂ : (X × X) ≃L[ℝ] (X × X)}
+    (h₁ : IsLinearSymplecticCLE e₁) (h₂ : IsLinearSymplecticCLE e₂) :
+    IsLinearSymplecticCLE (e₁.trans e₂) :=
+  isLinearSymplectic_CLE_comp e₁ e₂ h₁ h₂
+
+lemma isLinearSymplecticCLE_symm {e : (X × X) ≃L[ℝ] (X × X)}
+    (h : IsLinearSymplecticCLE e) :
+    IsLinearSymplecticCLE e.symm :=
+  isLinearSymplectic_CLE_symm e h
+
+/-- The linear symplectic group as a subtype of continuous linear equivalences.
+Group laws are `isLinearSymplecticCLE_refl` / `_trans` / `_symm` (id, composition, inverse). -/
+def LinearSymplecticCLE :=
+  { e : (X × X) ≃L[ℝ] (X × X) // IsLinearSymplecticCLE e }
+
+lemma phaseRotationCLE_mem_linearSymplecticCLE :
+    IsLinearSymplecticCLE (phaseRotationCLE (X := X)) :=
+  isLinearSymplectic_phaseRotationCLE
+
+lemma scalingCLE_mem_linearSymplecticCLE (c : ℝ) (hc : c ≠ 0) :
+    IsLinearSymplecticCLE (scalingCLE (X := X) c hc) :=
+  isLinearSymplectic_scalingCLE c hc
+
+lemma linearShearCLE_mem_linearSymplecticCLE (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) :
+    IsLinearSymplecticCLE (linearShearCLE (X := X) B) :=
+  isLinearSymplectic_linearShearCLE B hB
+
+lemma cotangentLiftCLE_mem_linearSymplecticCLE (A : X ≃L[ℝ] X) :
+    IsLinearSymplecticCLE (cotangentLiftCLE (X := X) A) :=
+  isLinearSymplectic_cotangentLiftCLE A
+
+/-!
+
+## Q. Shear Poisson pullback sealed at DifferentiableAt
+
+The sharp gate for the linear shear is joint Fréchet differentiability of each observable
+at the image point. ContDiff-1 is the smooth special case. The unguarded
+`PreservesPoissonBracket` (∀ observables, no gate) is not the correct statement for the
+shear: separate partials do not imply joint Fréchet, so the coupled q-chain rule fails in
+general.
+
+-/
+
+/-- Sealed DifferentiableAt form of shear Poisson pullback, packaged like
+`PreservesPoissonBracket` but quantified over jointly Fréchet-differentiable observables. -/
+lemma preservesPoissonBracket_linearShear_differentiableAt (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (p q : X)
+    (f g : X → X → ℝ)
+    (hf : DifferentiableAt ℝ (Function.uncurry f) (p - B q, q))
+    (hg : DifferentiableAt ℝ (Function.uncurry g) (p - B q, q)) :
+    poissonBracket (fun p' q' => f (p' - B q') q') (fun p' q' => g (p' - B q') q') p q =
+      poissonBracket f g (p - B q) q :=
+  poissonBracket_pullback_linearShear B hB p q f g hf hg
+
+/-- ContDiff-1 observables: smooth special case of the sealed shear gate. -/
+lemma preservesPoissonBracket_linearShear_contDiff (B : X →L[ℝ] X)
+    (hB : (B : X →ₗ[ℝ] X).IsSymmetric) (p q : X)
+    (f g : X → X → ℝ)
+    (hf : ContDiff ℝ 1 (Function.uncurry f))
+    (hg : ContDiff ℝ 1 (Function.uncurry g)) :
+    poissonBracket (fun p' q' => f (p' - B q') q') (fun p' q' => g (p' - B q') q') p q =
+      poissonBracket f g (p - B q) q :=
+  poissonBracket_pullback_linearShear_contDiff B hB p q f g hf hg
 
 end ClassicalMechanics
