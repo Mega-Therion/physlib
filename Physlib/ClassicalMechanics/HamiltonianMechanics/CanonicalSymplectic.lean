@@ -66,6 +66,13 @@ linear symplectic group in coordinates. Every Sp CLE pulls Poisson brackets back
 points where the observables are jointly Fréchet differentiable (`X_{H∘L} = L⁻¹ X_H∘L`
 via `ω(X_H,·) = −dH`), and the linear shear is the special case `linearShearCLE`.
 
+A general type-2 generating function `S(q, P)` packages the special cases above: the fibre
+map `(q, P) ↦ (p, Q) = (∇_q S, ∇_P S)` recovers old momentum and new position. On the
+`(q, P)` chart the Liouville pairing `⟪p, δq⟫ − ⟪P, δQ⟫` equals the differential of the
+gauge `S − ⟪P, Q⟫` whenever `S` is `ContDiff ℝ 2` — the classical exactness criterion that
+type-2 generators induce canonical transformations (Arnold, Ch. 9). Identity, linear, and
+shear generators are the fibre-map specialisations already treated above.
+
 This file stays in the coordinate `X × X` formulation used by `PoissonBracket.lean`. The
 PhyslibAlpha symplectic vector-space / moment-map API is a parallel abstraction and is not
 imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
@@ -98,6 +105,9 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - `phaseRotationCLE`, `scalingCLE`, `linearShearCLE`, `cotangentLiftCLE` : Sp as CLEs
 - `phaseGradient`, `hamiltonianVectorField_eq_phaseRotation_phaseGradient`
 - `poissonBracket_pullback_isLinearSymplectic_CLE` : Sp CLE Poisson under DifferentiableAt
+- `type2P`, `type2Q`, `type2FibreMap`, `type2Gauge` : general type-2 fibre / gauge
+- `differentiable_type2P`, `differentiable_type2Q` : ContDiff-2 fibre differentiability
+- `type2_liouville_exact` : ContDiff-2 exactness criterion for type-2 CTs
 
 ## iii. Table of contents
 
@@ -114,10 +124,11 @@ imported here; equality with Alpha `planeForm` on `ℝ × ℝ` lives in
 - K. Sp inverses for the linear generator family
 - L. Linear Sp generators as continuous linear equivalences
 - M. Sp CLE Poisson pullback via phase gradient / HVF
+- N. General type-2 generating functions (Liouville exactness)
 
 ## iv. References
 
-* V. I. Arnold, Mathematical Methods of Classical Mechanics, Ch. 8.
+* V. I. Arnold, Mathematical Methods of Classical Mechanics, Ch. 8–9.
 * Physlib, `Physlib.ClassicalMechanics.HamiltonianMechanics.PoissonBracket`.
 * PhyslibAlpha, `PhyslibAlpha.ClassicalMechanics.MomentMap.Basic` (`IsSymplecticForm`, `planeForm`).
 -/
@@ -1400,5 +1411,187 @@ lemma poissonBracket_pullback_linearShear_of_CLE (B : X →L[ℝ] X)
     (linearShearCLE (X := X) B) hL p q f g hf' hg'
   -- Simplify L(p',q') = (p'-B q', q') on both sides
   simpa [linearShearCLE_apply, himg] using h
+
+/-!
+
+## N. General type-2 generating functions (Liouville exactness)
+
+A type-2 generating function is an arbitrary scalar `S(q, P)`. The fibre map
+`(q, P) ↦ (p, Q) := (∇_q S, ∇_P S)` recovers the classical type-2 relations. On the
+`(q, P)` chart the Liouville pairing `⟪p, δq⟫ − ⟪P, δQ⟫` equals `d(S − ⟪P, Q⟫)` when
+`S` is `ContDiff ℝ 2` — exactness of this 1-form is the generating-function criterion
+for canonicity. Identity / linear / shear generators of §§E–H are special fibres.
+
+-/
+
+/-- Old momentum from a type-2 generator: `p = ∇_q S(·, P)`. -/
+def type2P (S : X → X → ℝ) (z : X × X) : X :=
+  gradient (fun q' => S q' z.2) z.1
+
+/-- New position from a type-2 generator: `Q = ∇_P S(q, ·)`. -/
+def type2Q (S : X → X → ℝ) (z : X × X) : X :=
+  gradient (fun P' => S z.1 P') z.2
+
+/-- Type-2 fibre map `(q, P) ↦ (p, Q) = (∇_q S, ∇_P S)`. -/
+def type2FibreMap (S : X → X → ℝ) (z : X × X) : X × X :=
+  (type2P S z, type2Q S z)
+
+@[simp] lemma type2FibreMap_apply (S : X → X → ℝ) (z : X × X) :
+    type2FibreMap S z = (type2P S z, type2Q S z) :=
+  rfl
+
+/-- Type-2 gauge `S − ⟪P, Q⟫` on the `(q, P)` chart. -/
+def type2Gauge (S : X → X → ℝ) (z : X × X) : ℝ :=
+  Function.uncurry S z - ⟪z.2, type2Q S z⟫_ℝ
+
+/-- Under joint Fréchet differentiability, `type2P` is the Riesz dual of
+`fderiv(uncurry S) ∘ inl`. -/
+lemma type2P_eq_toDual_fderiv (S : X → X → ℝ) (z : X × X)
+    (hS : DifferentiableAt ℝ (Function.uncurry S) z) :
+    type2P S z =
+      (InnerProductSpace.toDual ℝ X).symm
+        ((fderiv ℝ (Function.uncurry S) z).comp (ContinuousLinearMap.inl ℝ X X)) := by
+  refine ext_inner_right (𝕜 := ℝ) fun v => ?_
+  have hfd := fderiv_curry_fst (Function.uncurry S) z.1 z.2 hS v
+  -- fderiv (curry) = fderiv(uncurry) (v, 0)
+  simp only [type2P, gradient, toDual_symm_apply, ContinuousLinearMap.comp_apply,
+    ContinuousLinearMap.inl_apply]
+  -- align curry with partial
+  have hcurry : (fun q' => Function.curry (Function.uncurry S) q' z.2) =
+      fun q' => S q' z.2 := by
+    funext q'; rfl
+  rw [← hcurry, hfd]
+
+/-- Under joint Fréchet differentiability, `type2Q` is the Riesz dual of
+`fderiv(uncurry S) ∘ inr`. -/
+lemma type2Q_eq_toDual_fderiv (S : X → X → ℝ) (z : X × X)
+    (hS : DifferentiableAt ℝ (Function.uncurry S) z) :
+    type2Q S z =
+      (InnerProductSpace.toDual ℝ X).symm
+        ((fderiv ℝ (Function.uncurry S) z).comp (ContinuousLinearMap.inr ℝ X X)) := by
+  refine ext_inner_right (𝕜 := ℝ) fun v => ?_
+  have hfd := fderiv_curry_snd (Function.uncurry S) z.1 z.2 hS v
+  simp only [type2Q, gradient, toDual_symm_apply, ContinuousLinearMap.comp_apply,
+    ContinuousLinearMap.inr_apply]
+  have hcurry : Function.curry (Function.uncurry S) z.1 = fun P' => S z.1 P' := by
+    funext P'; rfl
+  rw [← hcurry, hfd]
+
+/-- ContDiff-2 of `uncurry S` makes the fibre component `type2Q` differentiable. -/
+lemma differentiable_type2Q (S : X → X → ℝ)
+    (hS : ContDiff ℝ 2 (Function.uncurry S)) :
+    Differentiable ℝ (type2Q S) := by
+  -- ContDiff 2 ⇒ ContDiff 1 of the Fréchet derivative map
+  have hfderiv : ContDiff ℝ 1 (fderiv ℝ (Function.uncurry S)) :=
+    ContDiff.fderiv_right (m := 1) hS (by norm_num)
+  -- type2Q = toDual.symm ∘ (fderiv(uncurry S) · ∘ inr)
+  have hform : type2Q S =
+      fun w => (InnerProductSpace.toDual ℝ X).symm
+        ((fderiv ℝ (Function.uncurry S) w).comp (ContinuousLinearMap.inr ℝ X X)) := by
+    funext w
+    exact type2Q_eq_toDual_fderiv S w (hS.differentiable (by norm_num)).differentiableAt
+  rw [hform]
+  -- ContDiff 1 of (· ∘ inr), then apply continuous-linear toDual.symm
+  have hcomp : ContDiff ℝ 1
+      (fun w => (fderiv ℝ (Function.uncurry S) w).comp (ContinuousLinearMap.inr ℝ X X)) :=
+    hfderiv.clm_comp contDiff_const
+  exact ContDiff.differentiable
+    ((InnerProductSpace.toDual ℝ X).symm.toContinuousLinearEquiv.contDiff.comp hcomp)
+    one_ne_zero
+
+/-- ContDiff-2 of `uncurry S` makes the fibre component `type2P` differentiable. -/
+lemma differentiable_type2P (S : X → X → ℝ)
+    (hS : ContDiff ℝ 2 (Function.uncurry S)) :
+    Differentiable ℝ (type2P S) := by
+  have hfderiv : ContDiff ℝ 1 (fderiv ℝ (Function.uncurry S)) :=
+    ContDiff.fderiv_right (m := 1) hS (by norm_num)
+  have hform : type2P S =
+      fun w => (InnerProductSpace.toDual ℝ X).symm
+        ((fderiv ℝ (Function.uncurry S) w).comp (ContinuousLinearMap.inl ℝ X X)) := by
+    funext w
+    exact type2P_eq_toDual_fderiv S w (hS.differentiable (by norm_num)).differentiableAt
+  rw [hform]
+  have hcomp : ContDiff ℝ 1
+      (fun w => (fderiv ℝ (Function.uncurry S) w).comp (ContinuousLinearMap.inl ℝ X X)) :=
+    hfderiv.clm_comp contDiff_const
+  exact ContDiff.differentiable
+    ((InnerProductSpace.toDual ℝ X).symm.toContinuousLinearEquiv.contDiff.comp hcomp)
+    one_ne_zero
+
+/-- Identity fibre: `S = ⟪P, q⟫` gives `(p, Q) = (P, q)`. -/
+lemma type2FibreMap_identity (z : X × X) :
+    type2FibreMap (fun q P => ⟪P, q⟫_ℝ) z = (z.2, z.1) := by
+  refine Prod.ext ?_ ?_
+  · simpa [type2FibreMap, type2P] using (hasGradientAt_inner_left z.2 z.1).gradient
+  · simpa [type2FibreMap, type2Q] using (hasGradientAt_inner_right z.1 z.2).gradient
+
+/-- Linear fibre: `S = ⟪P, A q⟫` gives `(p, Q) = (A† P, A q)` as Riesz dual of `P ∘ A`. -/
+lemma type2FibreMap_linear (A : X →L[ℝ] X) (z : X × X) :
+    type2P (type2LinearGenerating A) z =
+        (InnerProductSpace.toDual ℝ X).symm
+          ((InnerProductSpace.toDual ℝ X z.2).comp A) ∧
+      type2Q (type2LinearGenerating A) z = A z.1 := by
+  refine ⟨?_, ?_⟩
+  · simpa [type2P] using type2LinearGenerating_grad_q A z.1 z.2
+  · simpa [type2Q] using type2LinearGenerating_grad_P A z.1 z.2
+
+/-- Shear fibre: `S = ⟪P, q⟫ + W(q)` gives `(p, Q) = (P + ∇W, q)` when `W` is differentiable. -/
+lemma type2FibreMap_shear (W : X → ℝ) (z : X × X) (hW : DifferentiableAt ℝ W z.1) :
+    type2P (type2ShearGenerating W) z = z.2 + gradient W z.1 ∧
+      type2Q (type2ShearGenerating W) z = z.1 := by
+  refine ⟨?_, ?_⟩
+  · simpa [type2P] using type2ShearGenerating_grad_q W z.1 z.2 hW
+  · simpa [type2Q] using type2ShearGenerating_grad_P W z.1 z.2
+
+/-- ContDiff-2 Liouville exactness for type-2 generators:
+`⟪p, δq⟫ − ⟪P, δQ⟫ = d(S − ⟪P, Q⟫)` on the `(q, P)` chart. -/
+lemma type2_liouville_exact (S : X → X → ℝ)
+    (hS : ContDiff ℝ 2 (Function.uncurry S)) (z δz : X × X) :
+    ⟪type2P S z, δz.1⟫_ℝ -
+        ⟪z.2, fderiv ℝ (type2Q S) z δz⟫_ℝ =
+      fderiv ℝ (type2Gauge S) z δz := by
+  have hS1 : Differentiable ℝ (Function.uncurry S) :=
+    hS.differentiable (by norm_num)
+  have hSat : DifferentiableAt ℝ (Function.uncurry S) z := hS1.differentiableAt
+  have hQ : DifferentiableAt ℝ (type2Q S) z := (differentiable_type2Q S hS) z
+  -- dS(δz) = ⟪p, δq⟫ + ⟪Q, δP⟫
+  have hdS :
+      fderiv ℝ (Function.uncurry S) z δz =
+        ⟪type2P S z, δz.1⟫_ℝ + ⟪type2Q S z, δz.2⟫_ℝ := by
+    have hfd := fderiv_uncurry S z δz hSat
+    -- align ↿ with Function.uncurry and rewrite via gradients
+    change (fderiv ℝ (↿S) z) δz =
+        ⟪type2P S z, δz.1⟫_ℝ + ⟪type2Q S z, δz.2⟫_ℝ
+    rw [hfd]
+    simp only [type2P, type2Q, gradient, toDual_symm_apply]
+  -- d⟨P, Q⟩(δz) = ⟪δP, Q⟫ + ⟪P, DQ δz⟫
+  have hSnd : HasFDerivAt (fun w : X × X => w.2) (ContinuousLinearMap.snd ℝ X X) z :=
+    (ContinuousLinearMap.snd ℝ X X).hasFDerivAt
+  have hQf : HasFDerivAt (type2Q S) (fderiv ℝ (type2Q S) z) z := hQ.hasFDerivAt
+  have hpair : HasFDerivAt (fun w : X × X => ⟪w.2, type2Q S w⟫_ℝ)
+      ((fderivInnerCLM ℝ (z.2, type2Q S z)).comp
+        ((ContinuousLinearMap.snd ℝ X X).prod (fderiv ℝ (type2Q S) z))) z :=
+    hSnd.inner (𝕜 := ℝ) hQf
+  have hdPQ :
+      fderiv ℝ (fun w : X × X => ⟪w.2, type2Q S w⟫_ℝ) z δz =
+        ⟪δz.2, type2Q S z⟫_ℝ + ⟪z.2, fderiv ℝ (type2Q S) z δz⟫_ℝ := by
+    rw [hpair.fderiv]
+    simp [fderivInnerCLM_apply, ContinuousLinearMap.comp_apply, ContinuousLinearMap.prod_apply]
+    abel
+  -- gauge = S − ⟨P,Q⟩, so d(gauge) = dS − d⟨P,Q⟩
+  have hGform : type2Gauge S =
+      Function.uncurry S - fun w => ⟪w.2, type2Q S w⟫_ℝ := rfl
+  have hGdiff : DifferentiableAt ℝ (type2Gauge S) z := by
+    rw [hGform]
+    exact hSat.sub hpair.differentiableAt
+  have hdG :
+      fderiv ℝ (type2Gauge S) z δz =
+        fderiv ℝ (Function.uncurry S) z δz -
+          fderiv ℝ (fun w : X × X => ⟪w.2, type2Q S w⟫_ℝ) z δz := by
+    rw [hGform, fderiv_sub hSat hpair.differentiableAt]
+    simp only [sub_apply]
+  -- assemble
+  rw [hdG, hdS, hdPQ, real_inner_comm δz.2]
+  ring
 
 end ClassicalMechanics
