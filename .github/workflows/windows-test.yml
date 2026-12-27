@@ -21,7 +21,7 @@ name: Windows test
 jobs:
   windows_test:
     name: Build an executable without a C compiler
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows]
     env:
       # A fresh Lake artifact cache, so the C objects cannot be restored from an earlier build.
       LAKE_CACHE_DIR: ${{ github.workspace }}/.lake/cache

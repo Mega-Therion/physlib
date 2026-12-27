@@ -13,7 +13,7 @@ name: Style linters
 jobs:
   doc_lint:
     name: Lean based style linters
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     env:
       LAKE_CACHE_DIR: .lake/cache
     steps:
@@ -152,7 +152,7 @@ jobs:
 
   style_lint:
     name: Python based style linter
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - name: cleanup
         run: |
@@ -185,7 +185,7 @@ jobs:
 
   codespell:
     name: Check for spelling errors
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: codespell-project/actions-codespell@8f01853be192eb0f849a5c7d721450e7a467c579 # v2
