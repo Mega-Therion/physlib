@@ -40,7 +40,7 @@ permissions:
 jobs:
   command:
     name: Handle claim command
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     # Cheap prefilter: only comments on PRs, and only ones that mention a command
     # at all, reach the checkout below.  `disclaim` contains `claim`, so one test
     # covers both; the capitalised variant is here because expressions have no
@@ -68,7 +68,7 @@ jobs:
 
   complete:
     name: Complete claim on review
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     # Reviews on fork PRs get a read-only token, so only same-repository PRs are
     # handled here; the hourly `review_claim_expiry.yml` completes the others.
     if: >-

@@ -24,7 +24,7 @@ jobs:
   update-label:
     env:
       COMMENT: ${{ github.event.comment.body }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
 
     steps:
     - name: Add / remove label based on comment

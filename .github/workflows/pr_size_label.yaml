@@ -13,7 +13,7 @@ permissions:
 jobs:
   add_size_label:
     name: Add size label
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     # Don't run on forks, where we wouldn't have permissions to add the label anyway.
     if: github.repository == 'leanprover-community/physlib'
     steps:

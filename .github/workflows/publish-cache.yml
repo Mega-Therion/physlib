@@ -15,7 +15,7 @@ jobs:
   # bucket is not set up yet.
   gate:
     name: Check for cache credentials
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     outputs:
       has_key: ${{ steps.check.outputs.has_key }}
     steps:
@@ -36,7 +36,7 @@ jobs:
     name: Physlib + QuantumInfo
     needs: gate
     if: needs.gate.outputs.has_key == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     env:
       LAKE_CACHE_DIR: .lake/cache
     steps:
@@ -121,7 +121,7 @@ jobs:
     name: PhyslibAlpha
     needs: gate
     if: needs.gate.outputs.has_key == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     env:
       LAKE_CACHE_DIR: .lake/cache
     steps:

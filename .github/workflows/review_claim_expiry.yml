@@ -33,7 +33,7 @@ permissions:
 jobs:
   expire:
     name: Expire review claims
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     # Don't run on forks, where we wouldn't have permission to act on the PR anyway.
     if: github.repository == 'leanprover-community/physlib'
     steps:
